@@ -24,6 +24,7 @@ func TestSelectDLHubTarget_Prefers1080p(t *testing.T) {
 	if err != nil {
 		t.Fatalf("selectDLHubTarget failed: %v", err)
 	}
+
 	if target.URL != "https://yts.gg/torrent/download/1080" {
 		t.Fatalf("expected 1080p target, got %q", target.URL)
 	}
@@ -39,6 +40,7 @@ func TestMoviHubMetadataParsing(t *testing.T) {
 	if got := cleanTitle(metaContent(page, "og:title")); got != "365 Days: This Day (2022)" {
 		t.Fatalf("unexpected title %q", got)
 	}
+
 	if got := metaContent(page, "og:image"); got != "https://example.com/thumb.jpg" {
 		t.Fatalf("unexpected thumbnail %q", got)
 	}
@@ -53,6 +55,7 @@ func TestMoviHubMetadataParsing_AllowsReversedMetaAttributes(t *testing.T) {
 	if got := cleanTitle(metaContent(page, "og:title")); got != "365 Days: This Day (2022)" {
 		t.Fatalf("unexpected title %q", got)
 	}
+
 	if got := metaContent(page, "og:image"); got != "https://example.com/thumb.jpg" {
 		t.Fatalf("unexpected thumbnail %q", got)
 	}

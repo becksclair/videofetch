@@ -9,9 +9,7 @@ export async function loadSettings(): Promise<ExtensionSettings> {
   return {
     serverBaseUrl: raw?.serverBaseUrl?.trim() || DEFAULT_SETTINGS.serverBaseUrl,
     notificationsEnabled:
-      typeof raw?.notificationsEnabled === 'boolean'
-        ? raw.notificationsEnabled
-        : DEFAULT_SETTINGS.notificationsEnabled
+      typeof raw?.notificationsEnabled === 'boolean' ? raw.notificationsEnabled : DEFAULT_SETTINGS.notificationsEnabled
   };
 }
 

@@ -9,26 +9,54 @@ VideoFetch is a Go service for queueing video downloads through `yt-dlp`. It pro
 - Bun for CSS and browser-extension builds
 - `templ` only when editing `internal/ui/*.templ`
 
-## Build, Run, Test
+## Quick Start
+
+Install frontend dependencies, verify the repository, and build the server binary:
 
 ```bash
-make build
-./videofetch --host 0.0.0.0 --port 8080
+make setup
+make verify
+go build -o videofetch ./cmd/videofetch
+```
+
+Start VideoFetch locally against a temporary database and output directory:
+
+```bash
+./videofetch --host 127.0.0.1 --port 8080 --output-dir /tmp/videofetch-out --db /tmp/videofetch.db
+```
+
+Exercise the health check and single-download API:
+
+```bash
+curl -fsS http://127.0.0.1:8080/healthz
+# Expected: ok
+
+curl -sS -X POST http://127.0.0.1:8080/api/download_single \
+  -H 'Content-Type: application/json' \
+  -d '{"url":"https://example.com/video"}'
+# Expected (HTTP 200): {"db_id":1,"message":"enqueued","status":"success"}
+
+curl -sS -X POST http://127.0.0.1:8080/api/download_single \
+  -H 'Content-Type: application/json' \
+  -d '{"url":"not-a-url"}'
+# Expected (HTTP 400): {"message":"invalid_url","status":"error"}
 ```
 
 Default downloads go to `$HOME/Videos/videofetch`; the default database is `$HOME/.cache/videofetch/videofetch.db` on Linux/macOS and `%APPDATA%/videofetch/videofetch.db` on Windows.
 
-Useful commands:
+## Development Commands
 
 ```bash
-go build -o videofetch ./cmd/videofetch
-go test ./cmd/... ./internal/... -race
-go test -tags=integration ./internal/integration -v
-bun run build-css
-make generate
+make setup        # install root and webext Bun dependencies from lockfiles
+make fmt          # format Go, templ, and webext sources (with semantic spacing)
+make verify       # run all format, spacing, lint, vet, typecheck, build, and race-test checks
+make build        # regenerate CSS/templ and compile ./videofetch
+make test         # run Go unit tests with -race
+make integration  # run Go integration tests
+make generate     # rebuild Tailwind CSS and regenerate committed templ output
 ```
 
-`make generate` rebuilds Tailwind CSS and regenerates committed templ output. Run `make tools` if `templ` is missing.
+Run `make tools` if `templ` is missing when editing `internal/ui/*.templ`. See [CONTRIBUTING.md](CONTRIBUTING.md) for architecture boundaries, semantic-spacing guidelines, and how to add new endpoints or UI features.
 
 ## CLI
 

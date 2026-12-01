@@ -17,6 +17,7 @@ func TestExtractArtifactPaths(t *testing.T) {
 	if len(paths) != 3 {
 		t.Fatalf("expected 3 paths, got %d (%v)", len(paths), paths)
 	}
+
 	want := map[string]bool{
 		filepath.Clean("/tmp/videofetch-out/video.f248.webm"): true,
 		filepath.Clean("/tmp/videofetch-out/video.f251.m4a"):  true,
@@ -27,6 +28,7 @@ func TestExtractArtifactPaths(t *testing.T) {
 			delete(want, path)
 		}
 	}
+
 	if len(want) != 0 {
 		t.Fatalf("missing expected paths: %v (got %v)", want, paths)
 	}
@@ -41,9 +43,11 @@ func TestCleanupArtifacts_RemovesTrackedFiles(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(partialB), 0o755); err != nil {
 		t.Fatalf("MkdirAll() failed: %v", err)
 	}
+
 	if err := os.WriteFile(partialA, []byte("a"), 0o644); err != nil {
 		t.Fatalf("WriteFile(a) failed: %v", err)
 	}
+
 	if err := os.WriteFile(partialB, []byte("b"), 0o644); err != nil {
 		t.Fatalf("WriteFile(b) failed: %v", err)
 	}
@@ -51,9 +55,11 @@ func TestCleanupArtifacts_RemovesTrackedFiles(t *testing.T) {
 	if err := d.CleanupArtifacts("", "", []string{partialA, partialB}); err != nil {
 		t.Fatalf("CleanupArtifacts() failed: %v", err)
 	}
+
 	if _, err := os.Stat(partialA); !os.IsNotExist(err) {
 		t.Fatalf("expected %s to be removed, err=%v", partialA, err)
 	}
+
 	if _, err := os.Stat(partialB); !os.IsNotExist(err) {
 		t.Fatalf("expected %s to be removed, err=%v", partialB, err)
 	}

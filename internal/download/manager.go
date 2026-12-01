@@ -153,6 +153,7 @@ func NewManager(outputDir string, workers, queueCap int) *Manager {
 	if workers <= 0 {
 		workers = max(runtime.NumCPU(), 1)
 	}
+
 	if queueCap <= 0 {
 		queueCap = 64
 	}
@@ -181,6 +182,7 @@ func NewManager(outputDir string, workers, queueCap int) *Manager {
 		m.wg.Add(1)
 		go m.worker(i)
 	}
+
 	return m
 }
 
@@ -222,6 +224,7 @@ func (m *Manager) Shutdown() {
 	if m.runCancel != nil {
 		m.runCancel()
 	}
+
 	// Close the jobs channel exactly once
 	m.shutdownOnce.Do(func() {
 		m.queueMu.Lock()
@@ -257,6 +260,7 @@ func (m *Manager) enqueuePrepared(url string, dbID int64, mediaInfo MediaInfo) (
 			return "", fmt.Errorf("failed to attach db id: %w", err)
 		}
 	}
+
 	if mediaInfo.Title != "" || mediaInfo.DurationSec != 0 || mediaInfo.ThumbnailURL != "" {
 		if err := m.registry.SetMeta(id, mediaInfo.Title, mediaInfo.DurationSec, mediaInfo.ThumbnailURL); err != nil {
 			m.registry.Delete(id)
@@ -276,10 +280,12 @@ func (m *Manager) enqueuePrepared(url string, dbID int64, mediaInfo MediaInfo) (
 	if m.enqueueJob(job{id: id, url: url, token: m.bumpQueueToken(id)}) {
 		return id, nil
 	}
+
 	// queue full, remove the entry we just added
 	if savedInfoJSON {
 		_ = m.downloader.CleanupArtifacts(id, "", nil)
 	}
+
 	m.registry.Delete(id)
 	return "", ErrQueueFull
 }
@@ -291,6 +297,7 @@ func (m *Manager) AttachDB(id string, dbID int64) {
 		slog.Debug("failed to attach DB ID to item", "id", id, "db_id", dbID, "error", err)
 		return
 	}
+
 	m.bindActiveDBID(id, dbID)
 }
 
@@ -321,12 +328,14 @@ func (m *Manager) worker(idx int) {
 		if ctx == nil {
 			ctx = context.Background()
 		}
+
 		jobCtx, cancel := context.WithCancel(ctx)
 
 		var dbID int64
 		if item != nil {
 			dbID = item.DBID
 		}
+
 		m.registerActive(j.id, dbID, cancel)
 		if current := m.registry.Get(j.id); current != nil && current.DBID > 0 {
 			m.bindActiveDBID(j.id, current.DBID)
@@ -345,9 +354,11 @@ func (m *Manager) worker(idx int) {
 				if desired == StateCanceled {
 					m.cleanupCanceledArtifacts(j.id)
 				}
+
 				m.persistTerminalSnapshot(j.id)
 				continue
 			}
+
 			m.updateFailure(j.id, err)
 			m.persistTerminalSnapshot(j.id)
 		} else {
@@ -369,15 +380,18 @@ func CheckYTDLP() error {
 	if err != nil {
 		return err
 	}
+
 	// Ensure it supports --progress-template for JSON output.
 	// This is available in modern versions of yt-dlp.
 	out, err := exec.Command(p, "--help").CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("yt-dlp not runnable: %w", err)
 	}
+
 	if !strings.Contains(string(out), "--progress-template") {
 		return fmt.Errorf("yt_dlp_outdated: missing --progress-template support")
 	}
+
 	return nil
 }
 
@@ -410,6 +424,7 @@ func (m *Manager) updateProgress(id string, p float64) {
 		if item.DBID > 0 {
 			dbIDStr = fmt.Sprintf("%d", item.DBID)
 		}
+
 		logging.LogDownloadProgress(id, dbIDStr, new, item.URL)
 	}
 
@@ -438,12 +453,15 @@ func (m *Manager) shouldPersistProgress(id string, prev, next float64, now time.
 			m.progressPersistByID[id] = progressPersistState{progress: next, at: now}
 			return true
 		}
+
 		return false
 	}
+
 	if next-last.progress >= progressPersistMinDelta && now.Sub(last.at) >= progressPersistMinInterval {
 		m.progressPersistByID[id] = progressPersistState{progress: next, at: now}
 		return true
 	}
+
 	return false
 }
 
@@ -469,9 +487,11 @@ func (m *Manager) PauseByDBID(dbID int64) bool {
 	if dbID <= 0 {
 		return false
 	}
+
 	if m.requestStopByDBID(dbID, StatePaused) {
 		return true
 	}
+
 	if item := m.registry.GetWithDBID(dbID); item != nil {
 		switch item.State {
 		case StateQueued:
@@ -485,11 +505,13 @@ func (m *Manager) PauseByDBID(dbID int64) bool {
 			}); err != nil {
 				return false
 			}
+
 			switch current {
 			case StateQueued:
 				if !m.closing.Load() {
 					_ = m.dropQueuedJobsByID(item.ID)
 				}
+
 				m.updateState(item.ID, StatePaused, "")
 				return true
 			case StateDownloading:
@@ -500,6 +522,7 @@ func (m *Manager) PauseByDBID(dbID int64) bool {
 				m.updateState(item.ID, StatePaused, "")
 				return true
 			}
+
 			return false
 		case StateDownloading:
 			return m.requestStopByDBID(dbID, StatePaused)
@@ -510,6 +533,7 @@ func (m *Manager) PauseByDBID(dbID int64) bool {
 			return true
 		}
 	}
+
 	return false
 }
 
@@ -519,9 +543,11 @@ func (m *Manager) CancelByDBID(dbID int64) bool {
 	if dbID <= 0 {
 		return false
 	}
+
 	if m.requestStopByDBID(dbID, StateCanceled) {
 		return true
 	}
+
 	if item := m.registry.GetWithDBID(dbID); item != nil {
 		switch item.State {
 		case StateQueued:
@@ -539,14 +565,17 @@ func (m *Manager) CancelByDBID(dbID int64) bool {
 			}); err != nil {
 				return false
 			}
+
 			if updated {
 				if !m.closing.Load() {
 					_ = m.dropQueuedJobsByID(item.ID)
 				}
+
 				m.updateState(item.ID, StateCanceled, "")
 				m.cleanupCanceledArtifacts(item.ID)
 				return true
 			}
+
 			switch current {
 			case StateDownloading:
 				return m.requestStopByDBID(dbID, StateCanceled)
@@ -557,6 +586,7 @@ func (m *Manager) CancelByDBID(dbID int64) bool {
 			case StateCanceled:
 				return true
 			}
+
 			return false
 		case StatePaused, StateFailed:
 			m.updateState(item.ID, StateCanceled, "")
@@ -568,6 +598,7 @@ func (m *Manager) CancelByDBID(dbID int64) bool {
 			return true
 		}
 	}
+
 	return false
 }
 
@@ -577,22 +608,28 @@ func (m *Manager) ResumeByDBID(dbID int64) (bool, error) {
 	if dbID <= 0 {
 		return false, nil
 	}
+
 	item := m.registry.GetWithDBID(dbID)
 	if item == nil {
 		return false, nil
 	}
+
 	if item.State == StateDownloading {
 		return true, nil
 	}
+
 	if item.State == StateQueued {
 		return true, nil
 	}
+
 	if item.State == StateCompleted {
 		return false, nil
 	}
+
 	if m.closing.Load() {
 		return false, ErrShuttingDown
 	}
+
 	prevState := item.State
 	prevProgress := item.Progress
 	prevFilename := item.Filename
@@ -604,6 +641,7 @@ func (m *Manager) ResumeByDBID(dbID int64) (bool, error) {
 			it.Progress = 0
 			it.Filename = ""
 		}
+
 		it.State = StateQueued
 		it.Error = ""
 		it.queueToken++
@@ -611,13 +649,16 @@ func (m *Manager) ResumeByDBID(dbID int64) (bool, error) {
 	}); err != nil {
 		return false, err
 	}
+
 	if m.enqueueJob(job{id: item.ID, url: item.URL, token: token}) {
 		return true, nil
 	}
+
 	_ = m.registry.Update(item.ID, func(it *Item) {
 		if it.State != StateQueued || it.queueToken != token {
 			return
 		}
+
 		it.State = prevState
 		it.Progress = prevProgress
 		it.Filename = prevFilename
@@ -633,16 +674,19 @@ func (m *Manager) IsManagedByDBID(dbID int64) bool {
 	if dbID <= 0 {
 		return false
 	}
+
 	m.activeMu.Lock()
 	_, active := m.activeByDB[dbID]
 	m.activeMu.Unlock()
 	if active {
 		return true
 	}
+
 	item := m.registry.GetWithDBID(dbID)
 	if item == nil {
 		return false
 	}
+
 	return item.State == StateQueued || item.State == StateDownloading
 }
 
@@ -661,6 +705,7 @@ func (m *Manager) claimQueuedJob(id string, token uint64) bool {
 		if it.State != StateQueued || it.queueToken != token {
 			return
 		}
+
 		it.State = StateDownloading
 		it.Error = ""
 		claimed = true
@@ -702,15 +747,18 @@ func (m *Manager) dropQueuedJobsByID(id string) int {
 			if !ok {
 				return removed
 			}
+
 			if queued.id == id {
 				removed++
 				continue
 			}
+
 			kept = append(kept, queued)
 		default:
 			for _, queued := range kept {
 				m.jobs <- queued
 			}
+
 			return removed
 		}
 	}
@@ -733,6 +781,7 @@ func (m *Manager) unregisterActive(id string) {
 	if !ok {
 		return
 	}
+
 	delete(m.activeByID, id)
 	if entry.dbID > 0 {
 		delete(m.activeByDB, entry.dbID)
@@ -743,12 +792,14 @@ func (m *Manager) bindActiveDBID(id string, dbID int64) {
 	if dbID <= 0 {
 		return
 	}
+
 	m.activeMu.Lock()
 	defer m.activeMu.Unlock()
 	entry, ok := m.activeByID[id]
 	if !ok {
 		return
 	}
+
 	entry.dbID = dbID
 	m.activeByDB[dbID] = entry
 }
@@ -759,10 +810,12 @@ func (m *Manager) requestStopByDBID(dbID int64, desired State) bool {
 	if ok {
 		m.stopIntents[entry.id] = desired
 	}
+
 	m.activeMu.Unlock()
 	if !ok || entry.cancel == nil {
 		return false
 	}
+
 	entry.cancel()
 	return true
 }
@@ -774,6 +827,7 @@ func (m *Manager) consumeStopIntent(id string) (State, bool) {
 	if !ok {
 		return "", false
 	}
+
 	delete(m.stopIntents, id)
 	return state, true
 }
@@ -784,10 +838,12 @@ func (m *Manager) cleanupCanceledArtifacts(id string) {
 	if item != nil {
 		filename = item.Filename
 	}
+
 	tracked := m.trackedArtifacts(id)
 	if err := m.downloader.CleanupArtifacts(id, filename, tracked); err != nil {
 		slog.Debug("cleanup canceled artifacts failed", "id", id, "error", err)
 	}
+
 	m.clearArtifacts(id)
 }
 
@@ -804,6 +860,7 @@ func (m *Manager) setFilename(id, filename string) {
 		// Item might have been removed
 		return
 	}
+
 	m.recordArtifacts(id, []string{filepath.Join(m.outDir, filename)})
 
 	item := m.registry.Get(id)
@@ -812,6 +869,7 @@ func (m *Manager) setFilename(id, filename string) {
 		if item.DBID > 0 {
 			dbIDStr = fmt.Sprintf("%d", item.DBID)
 		}
+
 		logging.LogDownloadComplete(id, dbIDStr, filename)
 
 		if item.DBID > 0 && m.store != nil {
@@ -831,22 +889,27 @@ func (m *Manager) recordArtifacts(id string, paths []string) {
 		set = make(map[string]struct{}, len(paths))
 		m.artifacts[id] = set
 	}
+
 	for _, path := range paths {
 		trimmed := strings.TrimSpace(path)
 		if trimmed == "" {
 			continue
 		}
+
 		set[trimmed] = struct{}{}
 	}
+
 	merged := make([]string, 0, len(set))
 	for path := range set {
 		merged = append(merged, path)
 	}
+
 	m.artifactMu.Unlock()
 
 	if len(merged) == 0 {
 		return
 	}
+
 	sort.Strings(merged)
 
 	item := m.registry.Get(id)
@@ -862,6 +925,7 @@ func (m *Manager) recordArtifacts(id string, paths []string) {
 	if len(pathsCopy) == 0 {
 		return
 	}
+
 	m.persistArtifactsToStore(item.DBID, pathsCopy)
 }
 
@@ -871,11 +935,13 @@ func (m *Manager) artifactPersistLock(id string) *sync.Mutex {
 	if m.artifactPersistByID == nil {
 		m.artifactPersistByID = make(map[string]*sync.Mutex)
 	}
+
 	lock, ok := m.artifactPersistByID[id]
 	if !ok {
 		lock = &sync.Mutex{}
 		m.artifactPersistByID[id] = lock
 	}
+
 	return lock
 }
 
@@ -886,10 +952,12 @@ func (m *Manager) trackedArtifacts(id string) []string {
 	if !ok {
 		return nil
 	}
+
 	out := make([]string, 0, len(set))
 	for path := range set {
 		out = append(out, path)
 	}
+
 	sort.Strings(out)
 	return out
 }
@@ -898,6 +966,7 @@ func (m *Manager) clearArtifacts(id string) {
 	if id == "" {
 		return
 	}
+
 	m.artifactMu.Lock()
 	delete(m.artifacts, id)
 	m.artifactMu.Unlock()
@@ -937,15 +1006,19 @@ func shouldRetryMetadataFetch(err error) bool {
 	if err == nil {
 		return false
 	}
+
 	if errors.Is(err, context.Canceled) {
 		return false
 	}
+
 	if errors.Is(err, context.DeadlineExceeded) {
 		return true
 	}
+
 	if errors.Is(err, ErrNoMediaInfo) {
 		return true
 	}
+
 	var exitErr *exec.ExitError
 	return errors.As(err, &exitErr)
 }
@@ -989,9 +1062,11 @@ func fetchMediaInfoWithRetry(ctx context.Context, url string, dbID int64) (Media
 		case <-timer.C:
 		}
 	}
+
 	if lastErr == nil {
 		lastErr = ErrNoMediaInfo
 	}
+
 	return MediaInfo{}, lastErr
 }
 
@@ -1005,6 +1080,7 @@ func (m *Manager) ProcessPendingDownload(ctx context.Context, dbID int64, url st
 	if err != nil {
 		return fmt.Errorf("failed to claim pending download %d: %w", dbID, err)
 	}
+
 	if !claimed {
 		slog.Debug("pending download already claimed",
 			"event", "pending_claim_conflict",
@@ -1029,13 +1105,16 @@ func (m *Manager) ProcessPendingDownload(ctx context.Context, dbID int64, url st
 					"db_id", dbID,
 					"error", updateErr)
 			}
+
 			return fmt.Errorf("metadata fetch failed: %w", err)
 		}
+
 		downloadURL = resolvedURL
 		mediaInfo = resolvedInfo
 		if strings.TrimSpace(mediaInfo.Title) == "" {
 			mediaInfo.Title = url
 		}
+
 		slog.Info("resolved unsupported download target",
 			"event", "download_target_resolved",
 			"db_id", dbID,
@@ -1071,6 +1150,7 @@ func (m *Manager) ProcessPendingDownload(ctx context.Context, dbID int64, url st
 				"db_id", dbID,
 				"error", updateErr)
 		}
+
 		return fmt.Errorf("enqueue failed: %w", err)
 	}
 
@@ -1088,6 +1168,7 @@ func genID() string {
 		// fallback
 		return fmt.Sprintf("%d", time.Now().UnixNano())
 	}
+
 	return hex.EncodeToString(b)
 }
 
@@ -1095,25 +1176,30 @@ func (m *Manager) persistWithRetry(op string, dbID int64, fn func(context.Contex
 	if m.store == nil || dbID <= 0 {
 		return
 	}
+
 	var lastErr error
 	for attempt := 1; attempt <= 3; attempt++ {
 		timeout := 5 * time.Second
 		if attempt == 3 {
 			timeout = 10 * time.Second
 		}
+
 		ctx, cancel := context.WithTimeout(context.Background(), timeout)
 		lastErr = fn(ctx)
 		cancel()
 		if lastErr == nil {
 			return
 		}
+
 		if !(errors.Is(lastErr, context.DeadlineExceeded) || errors.Is(lastErr, context.Canceled)) {
 			break
 		}
+
 		if m.closing.Load() {
 			break
 		}
 	}
+
 	if !isExpectedShutdownError(lastErr) {
 		logFields := []any{
 			"event", "store_update_error",
@@ -1154,15 +1240,18 @@ func (m *Manager) persistTerminalSnapshot(id string) {
 	if id == "" {
 		return
 	}
+
 	item := m.registry.Get(id)
 	if item == nil || item.DBID <= 0 || m.store == nil {
 		return
 	}
+
 	status := stateToStatus(item.State)
 	m.persistStatusToStore(item.DBID, status, item.Error)
 	if item.State == StateCompleted {
 		m.persistProgressToStore(item.DBID, 100)
 	}
+
 	if item.Filename != "" {
 		m.persistFilenameToStore(item.DBID, item.Filename)
 	}
@@ -1192,6 +1281,7 @@ func truncateUTF8(s string, n int) string {
 	if n <= 0 {
 		return ""
 	}
+
 	if len(s) <= n {
 		return s
 	}
@@ -1208,6 +1298,7 @@ func truncateUTF8(s string, n int) string {
 			}
 		}
 	}
+
 	// Fallback: empty string if no valid UTF-8 found
 	return ""
 }
@@ -1217,6 +1308,7 @@ func isExpectedShutdownError(err error) bool {
 	if err == nil {
 		return false
 	}
+
 	// These are system-level errors from database/sql and context packages
 	// that don't expose typed errors, so string checking is necessary here
 	errStr := err.Error()

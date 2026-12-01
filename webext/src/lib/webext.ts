@@ -28,6 +28,7 @@ export async function hasServerPermission(baseUrl: string): Promise<boolean> {
   if (!permissions) {
     return true;
   }
+
   return permissions.contains({ origins: [originPermissionForBaseUrl(baseUrl)] });
 }
 

@@ -25,6 +25,7 @@ func Init(level slog.Level) {
 					a.Value = slog.StringValue(t.Format(time.RFC3339))
 				}
 			}
+
 			return a
 		},
 	}
@@ -72,6 +73,7 @@ func RedactURL(rawURL string) string {
 		for key := range query {
 			query.Set(key, "***")
 		}
+
 		parsed.RawQuery = query.Encode()
 	}
 
@@ -83,6 +85,7 @@ func LogDownloadStart(downloadID, dbID string, url string) {
 	if Logger == nil {
 		return
 	}
+
 	Logger.Info("download started",
 		"event", "download_start",
 		"download_id", downloadID,
@@ -95,6 +98,7 @@ func LogDownloadProgress(downloadID, dbID string, progress float64, url string) 
 	if Logger == nil {
 		return
 	}
+
 	Logger.Debug("download progress",
 		"event", "download_progress",
 		"download_id", downloadID,
@@ -108,6 +112,7 @@ func LogDownloadComplete(downloadID, dbID, filename string) {
 	if Logger == nil {
 		return
 	}
+
 	Logger.Info("download complete",
 		"event", "download_complete",
 		"download_id", downloadID,
@@ -120,6 +125,7 @@ func LogDownloadError(downloadID, dbID, msg string, err error) {
 	if Logger == nil {
 		return
 	}
+
 	Logger.Error(msg,
 		"event", "download_error",
 		"download_id", downloadID,
@@ -132,6 +138,7 @@ func LogDownloadStateChange(downloadID string, url string, state string) {
 	if Logger == nil {
 		return
 	}
+
 	Logger.Info("download state changed",
 		"event", "download_state_change",
 		"download_id", downloadID,
@@ -144,6 +151,7 @@ func LogDBOperation(operation string, id int64, err error) {
 	if Logger == nil {
 		return
 	}
+
 	if err != nil {
 		Logger.Error("database operation failed",
 			"event", "db_operation_error",
@@ -163,6 +171,7 @@ func LogDBCreate(id int64, url, title string, duration int, status string, progr
 	if Logger == nil {
 		return
 	}
+
 	Logger.Info("database record created",
 		"event", "db_create",
 		"id", id,
@@ -178,6 +187,7 @@ func LogDBUpdate(operation string, id int64, fields map[string]any) {
 	if Logger == nil {
 		return
 	}
+
 	attrs := []any{
 		"event", "db_update",
 		"operation", operation,
@@ -189,8 +199,10 @@ func LogDBUpdate(operation string, id int64, fields map[string]any) {
 				v = RedactURL(urlValue)
 			}
 		}
+
 		attrs = append(attrs, k, v)
 	}
+
 	Logger.Info("database updated", attrs...)
 }
 
@@ -199,6 +211,7 @@ func LogHTTPRequest(method, path, remoteAddr string, duration time.Duration, sta
 	if Logger == nil {
 		return
 	}
+
 	Logger.Info("http request",
 		"event", "http_request",
 		"method", method,
@@ -214,6 +227,7 @@ func LogServerStart(addr string, config map[string]any) {
 	if Logger == nil {
 		return
 	}
+
 	attrs := []any{
 		"event", "server_start",
 		"addr", addr,
@@ -221,6 +235,7 @@ func LogServerStart(addr string, config map[string]any) {
 	for k, v := range config {
 		attrs = append(attrs, k, v)
 	}
+
 	Logger.Info("server started", attrs...)
 }
 
@@ -229,6 +244,7 @@ func LogServerShutdown(msg string, err error) {
 	if Logger == nil {
 		return
 	}
+
 	if err != nil {
 		Logger.Error(msg,
 			"event", "server_shutdown_error",
@@ -244,6 +260,7 @@ func LogRetryFailed(affected int64, err error) {
 	if Logger == nil {
 		return
 	}
+
 	if err != nil {
 		Logger.Error("retry failed downloads error",
 			"event", "retry_failed_error",
@@ -260,6 +277,7 @@ func LogMetadataFetch(url string, dbID int64, err error) {
 	if Logger == nil {
 		return
 	}
+
 	if err != nil {
 		Logger.Error("metadata fetch failed",
 			"event", "metadata_fetch_error",
@@ -279,6 +297,7 @@ func LogYTDLPCommand(id, url, output string, success bool) {
 	if Logger == nil {
 		return
 	}
+
 	if success {
 		Logger.Info("yt-dlp command success",
 			"event", "ytdlp_success",
@@ -299,6 +318,7 @@ func LogProgressScanError(id string, err error) {
 	if Logger == nil {
 		return
 	}
+
 	Logger.Warn("progress scan error",
 		"event", "progress_scan_error",
 		"download_id", id,
@@ -310,5 +330,6 @@ func With(ctx context.Context, attrs ...any) *slog.Logger {
 	if Logger == nil {
 		return slog.Default()
 	}
+
 	return Logger.With(attrs...)
 }

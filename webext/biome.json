@@ -1,0 +1,59 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.8/schema.json",
+  "files": {
+    "includes": ["src/**", "scripts/*.ts", "vite.config.ts"]
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 120
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single",
+      "trailingCommas": "none"
+    }
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "correctness": {
+        "useHookAtTopLevel": "error",
+        "useExhaustiveDependencies": "error"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["src/lib/**", "src/background/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "@/options",
+                      "@/options/**",
+                      "@/sidepanel",
+                      "@/sidepanel/**",
+                      "**/options",
+                      "**/options/**",
+                      "**/sidepanel",
+                      "**/sidepanel/**"
+                    ],
+                    "message": "Library and background modules must not depend on React UI entrypoints."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -71,6 +71,7 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 			methodNotAllowed(w)
 			return
 		}
+
 		var req struct {
 			URL string `json:"url"`
 		}
@@ -78,10 +79,12 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 			writeJSON(w, http.StatusBadRequest, map[string]any{"status": "error", "message": "invalid_request"})
 			return
 		}
+
 		if !validURL(req.URL) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"status": "error", "message": "invalid_url"})
 			return
 		}
+
 		// If store available, check for duplicates first.
 		if st != nil {
 			if existing, found, err := st.GetLatestDownloadByURL(r.Context(), req.URL); err == nil && found {
@@ -114,6 +117,7 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 				} else if err == download.ErrShuttingDown {
 					msg = "shutting_down"
 				}
+
 				writeJSON(w, http.StatusServiceUnavailable, map[string]any{"status": "error", "message": msg})
 				return
 			}
@@ -132,6 +136,7 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 			methodNotAllowed(w)
 			return
 		}
+
 		var req struct {
 			URLs []string `json:"urls"`
 		}
@@ -139,6 +144,7 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 			writeJSON(w, http.StatusBadRequest, map[string]any{"status": "error", "message": "invalid_request"})
 			return
 		}
+
 		dbIDs := make([]int64, 0, len(req.URLs))
 		validURLCount := 0
 		duplicateCount := 0
@@ -148,6 +154,7 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 			if !validURL(u) {
 				continue
 			}
+
 			validURLCount++
 
 			// If store available, check for duplicates and skip existing URLs.
@@ -157,6 +164,7 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 					continue
 				}
 			}
+
 			var dbid int64
 			if storeCreate != nil {
 				// Fast insertion: store as pending with URL as title, no metadata fetching
@@ -179,6 +187,7 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 			methodNotAllowed(w)
 			return
 		}
+
 		id := r.URL.Query().Get("id")
 		items := mgr.Snapshot(id)
 		writeJSON(w, http.StatusOK, map[string]any{"status": "success", "downloads": items})
@@ -191,12 +200,14 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 				methodNotAllowed(w)
 				return
 			}
+
 			affected, err := st.RetryFailedDownloads(r.Context())
 			if err != nil {
 				logging.LogRetryFailed(0, err)
 				writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "message": "internal_error"})
 				return
 			}
+
 			writeJSON(w, http.StatusOK, map[string]any{"status": "success", "message": "retried", "count": affected})
 		})
 
@@ -205,6 +216,7 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 				methodNotAllowed(w)
 				return
 			}
+
 			var req struct {
 				ID int64 `json:"id"`
 			}
@@ -212,11 +224,13 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 				writeJSON(w, http.StatusBadRequest, map[string]any{"status": "error", "message": "invalid_request"})
 				return
 			}
+
 			if err := st.DeleteDownload(r.Context(), req.ID); err != nil {
 				logging.LogDBOperation("delete_download", req.ID, err)
 				writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "message": "internal_error"})
 				return
 			}
+
 			writeJSON(w, http.StatusOK, map[string]any{"status": "success", "message": "deleted"})
 		})
 
@@ -225,12 +239,14 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 				methodNotAllowed(w)
 				return
 			}
+
 			deleted, err := st.DeleteHistory(r.Context())
 			if err != nil {
 				logging.LogDBOperation("delete_history", 0, err)
 				writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "message": "internal_error"})
 				return
 			}
+
 			writeJSON(w, http.StatusOK, map[string]any{"status": "success", "message": "cleared", "count": deleted})
 		})
 
@@ -239,6 +255,7 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 				methodNotAllowed(w)
 				return
 			}
+
 			req, ok := parseControlRequest(w, r)
 			if !ok {
 				return
@@ -249,10 +266,12 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 				writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "message": "internal_error"})
 				return
 			}
+
 			if !found {
 				writeJSON(w, http.StatusNotFound, map[string]any{"status": "error", "message": "not_found"})
 				return
 			}
+
 			if row.Status != "completed" {
 				writeJSON(w, http.StatusConflict, map[string]any{"status": "error", "message": "invalid_state"})
 				return
@@ -262,6 +281,7 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 				writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "message": "delete_failed"})
 				return
 			}
+
 			if err := removeDownloadFile(outputDir, row.Filename); err != nil {
 				writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "message": "delete_failed"})
 				return
@@ -272,6 +292,7 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 				writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "message": "internal_error"})
 				return
 			}
+
 			writeJSON(w, http.StatusOK, map[string]any{"status": "success", "message": "deleted", "id": req.ID})
 		})
 
@@ -280,11 +301,13 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 				methodNotAllowed(w)
 				return
 			}
+
 			idStr := r.URL.Query().Get("id")
 			if idStr == "" {
 				writeJSON(w, http.StatusBadRequest, map[string]any{"status": "error", "message": "missing_id"})
 				return
 			}
+
 			var id int64
 			if _, err := fmt.Sscanf(idStr, "%d", &id); err != nil {
 				writeJSON(w, http.StatusBadRequest, map[string]any{"status": "error", "message": "invalid_id"})
@@ -296,6 +319,7 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 				writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "message": "internal_error"})
 				return
 			}
+
 			if !found || row.Filename == "" {
 				writeJSON(w, http.StatusNotFound, map[string]any{"status": "error", "message": "file_not_found"})
 				return
@@ -326,6 +350,7 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 				methodNotAllowed(w)
 				return
 			}
+
 			f := parseListFilter(r.URL.Query())
 			items, err := st.ListDownloads(r.Context(), f)
 			if err != nil {
@@ -365,6 +390,7 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 				methodNotAllowed(w)
 				return
 			}
+
 			req, ok := parseControlRequest(w, r)
 			if !ok {
 				return
@@ -375,10 +401,12 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 				writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "message": "internal_error"})
 				return
 			}
+
 			if !found {
 				writeJSON(w, http.StatusNotFound, map[string]any{"status": "error", "message": "not_found"})
 				return
 			}
+
 			switch row.Status {
 			case "paused":
 				writeJSON(w, http.StatusOK, map[string]any{"status": "success", "message": "already_paused"})
@@ -395,23 +423,28 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 					writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "message": "internal_error"})
 					return
 				}
+
 				updated, found, err := st.GetDownloadByID(r.Context(), req.ID)
 				if err != nil {
 					writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "message": "internal_error"})
 					return
 				}
+
 				if !found {
 					writeJSON(w, http.StatusNotFound, map[string]any{"status": "error", "message": "not_found"})
 					return
 				}
+
 				if pausedInDB {
 					writeJSON(w, http.StatusOK, map[string]any{"status": "success", "message": "paused", "download": updated})
 					return
 				}
+
 				if updated.Status == "paused" {
 					writeJSON(w, http.StatusOK, map[string]any{"status": "success", "message": "already_paused", "download": updated})
 					return
 				}
+
 				if updated.Status == "downloading" {
 					if mgr.IsManagedByDBID(req.ID) {
 						if !mgr.PauseByDBID(req.ID) {
@@ -424,19 +457,23 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 							writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "message": "internal_error"})
 							return
 						}
+
 						updated, found, err = st.GetDownloadByID(r.Context(), req.ID)
 						if err != nil {
 							writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "message": "internal_error"})
 							return
 						}
+
 						if !found {
 							writeJSON(w, http.StatusNotFound, map[string]any{"status": "error", "message": "not_found"})
 							return
 						}
+
 						if !orphanPaused && (updated.Status == "completed" || updated.Status == "canceled") {
 							writeJSON(w, http.StatusConflict, map[string]any{"status": "error", "message": "invalid_state"})
 							return
 						}
+
 						writeJSON(w, http.StatusOK, map[string]any{"status": "success", "message": "paused", "download": updated})
 						return
 					}
@@ -445,24 +482,29 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 					return
 				}
 			}
+
 			pausedInDB, err := st.TryPauseUnlessTerminal(r.Context(), req.ID)
 			if err != nil {
 				writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "message": "internal_error"})
 				return
 			}
+
 			updated, found, err := st.GetDownloadByID(r.Context(), req.ID)
 			if err != nil {
 				writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "message": "internal_error"})
 				return
 			}
+
 			if !found {
 				writeJSON(w, http.StatusNotFound, map[string]any{"status": "error", "message": "not_found"})
 				return
 			}
+
 			if !pausedInDB && (updated.Status == "completed" || updated.Status == "canceled") {
 				writeJSON(w, http.StatusConflict, map[string]any{"status": "error", "message": "invalid_state"})
 				return
 			}
+
 			writeJSON(w, http.StatusOK, map[string]any{"status": "success", "message": "paused", "download": updated})
 		})
 
@@ -471,50 +513,61 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 				methodNotAllowed(w)
 				return
 			}
+
 			req, ok := parseControlRequest(w, r)
 			if !ok {
 				return
 			}
+
 			row, found, err := st.GetDownloadByID(r.Context(), req.ID)
 			if err != nil {
 				writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "message": "internal_error"})
 				return
 			}
+
 			if !found {
 				writeJSON(w, http.StatusNotFound, map[string]any{"status": "error", "message": "not_found"})
 				return
 			}
+
 			if row.Status == "pending" {
 				writeJSON(w, http.StatusOK, map[string]any{"status": "success", "message": "already_running"})
 				return
 			}
+
 			if row.Status == "downloading" {
 				if mgr.IsManagedByDBID(req.ID) {
 					writeJSON(w, http.StatusOK, map[string]any{"status": "success", "message": "already_running"})
 					return
 				}
+
 				// Orphaned downloading row: move back to pending only if still downloading at write time.
 				moved, err := st.TryMarkPendingFromDownloading(r.Context(), req.ID)
 				if err != nil {
 					writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "message": "internal_error"})
 					return
 				}
+
 				updated, found, err := st.GetDownloadByID(r.Context(), req.ID)
 				if err != nil {
 					writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "message": "internal_error"})
 					return
 				}
+
 				if !found {
 					writeJSON(w, http.StatusNotFound, map[string]any{"status": "error", "message": "not_found"})
 					return
 				}
+
 				if !moved && (updated.Status == "completed" || updated.Status == "canceled") {
 					writeJSON(w, http.StatusConflict, map[string]any{"status": "error", "message": "invalid_state"})
 					return
 				}
+
 				writeJSON(w, http.StatusOK, map[string]any{"status": "success", "message": "resumed", "download": updated})
 				return
 			}
+
 			if row.Status != "paused" && row.Status != "canceled" && row.Status != "error" {
 				writeJSON(w, http.StatusConflict, map[string]any{"status": "error", "message": "invalid_state"})
 				return
@@ -527,6 +580,7 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 				} else if err == download.ErrShuttingDown {
 					msg = "shutting_down"
 				}
+
 				writeJSON(w, http.StatusServiceUnavailable, map[string]any{"status": "error", "message": msg})
 				return
 			} else if resumed {
@@ -535,19 +589,23 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 					writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "message": "internal_error"})
 					return
 				}
+
 				updated, found, err := st.GetDownloadByID(r.Context(), req.ID)
 				if err != nil {
 					writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "message": "internal_error"})
 					return
 				}
+
 				if !found {
 					writeJSON(w, http.StatusNotFound, map[string]any{"status": "error", "message": "not_found"})
 					return
 				}
+
 				if updated.Status == "paused" || updated.Status == "canceled" {
 					writeJSON(w, http.StatusConflict, map[string]any{"status": "error", "message": "invalid_state"})
 					return
 				}
+
 				writeJSON(w, http.StatusOK, map[string]any{"status": "success", "message": "resumed", "download": updated})
 				return
 			}
@@ -559,19 +617,23 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 					return
 				}
 			}
+
 			if err := st.UpdateStatus(r.Context(), req.ID, "pending", ""); err != nil {
 				writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "message": "internal_error"})
 				return
 			}
+
 			updated, found, err := st.GetDownloadByID(r.Context(), req.ID)
 			if err != nil {
 				writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "message": "internal_error"})
 				return
 			}
+
 			if !found {
 				writeJSON(w, http.StatusNotFound, map[string]any{"status": "error", "message": "not_found"})
 				return
 			}
+
 			writeJSON(w, http.StatusOK, map[string]any{"status": "success", "message": "resumed", "download": updated})
 		})
 
@@ -580,23 +642,28 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 				methodNotAllowed(w)
 				return
 			}
+
 			req, ok := parseControlRequest(w, r)
 			if !ok {
 				return
 			}
+
 			row, found, err := st.GetDownloadByID(r.Context(), req.ID)
 			if err != nil {
 				writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "message": "internal_error"})
 				return
 			}
+
 			if !found {
 				writeJSON(w, http.StatusNotFound, map[string]any{"status": "error", "message": "not_found"})
 				return
 			}
+
 			if row.Status == "completed" {
 				writeJSON(w, http.StatusConflict, map[string]any{"status": "error", "message": "invalid_state"})
 				return
 			}
+
 			if row.Status == "canceled" {
 				writeJSON(w, http.StatusOK, map[string]any{"status": "success", "message": "already_canceled"})
 				return
@@ -609,18 +676,22 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 					writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "message": "internal_error"})
 					return
 				}
+
 				if !found {
 					writeJSON(w, http.StatusNotFound, map[string]any{"status": "error", "message": "not_found"})
 					return
 				}
+
 				if updated.Status == "canceled" {
 					writeJSON(w, http.StatusOK, map[string]any{"status": "success", "message": "already_canceled", "download": updated})
 					return
 				}
+
 				if updated.Status == "completed" {
 					writeJSON(w, http.StatusConflict, map[string]any{"status": "error", "message": "invalid_state"})
 					return
 				}
+
 				if updated.Status == "downloading" {
 					if mgr.IsManagedByDBID(req.ID) {
 						cancelRequested = mgr.CancelByDBID(req.ID)
@@ -641,57 +712,70 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 			} else {
 				canceled, err = st.TryCancelNotDownloading(r.Context(), req.ID)
 			}
+
 			if err != nil {
 				writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "message": "internal_error"})
 				return
 			}
+
 			updated, found, err := st.GetDownloadByID(r.Context(), req.ID)
 			if err != nil {
 				writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "message": "internal_error"})
 				return
 			}
+
 			if !found {
 				writeJSON(w, http.StatusNotFound, map[string]any{"status": "error", "message": "not_found"})
 				return
 			}
+
 			if !canceled {
 				if updated.Status == "downloading" && !cancelRequested {
 					writeJSON(w, http.StatusConflict, map[string]any{"status": "error", "message": "invalid_state"})
 					return
 				}
+
 				if updated.Status == "completed" {
 					writeJSON(w, http.StatusConflict, map[string]any{"status": "error", "message": "invalid_state"})
 					return
 				}
+
 				if updated.Status == "canceled" {
 					writeJSON(w, http.StatusOK, map[string]any{"status": "success", "message": "already_canceled", "download": updated})
 					return
 				}
+
 				writeJSON(w, http.StatusConflict, map[string]any{"status": "error", "message": "invalid_state"})
 				return
 			}
+
 			if updated.Status != "canceled" {
 				if updated.Status == "completed" {
 					writeJSON(w, http.StatusConflict, map[string]any{"status": "error", "message": "invalid_state"})
 					return
 				}
+
 				writeJSON(w, http.StatusConflict, map[string]any{"status": "error", "message": "invalid_state"})
 				return
 			}
+
 			if cancelRequested {
 				stableRow, stable, err := waitForStableCanceled(r.Context(), st, req.ID, 250*time.Millisecond)
 				if err != nil {
 					writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "message": "internal_error"})
 					return
 				}
+
 				if !stable {
 					if stableRow.Status == "completed" {
 						writeJSON(w, http.StatusConflict, map[string]any{"status": "error", "message": "invalid_state"})
 						return
 					}
+
 					writeJSON(w, http.StatusConflict, map[string]any{"status": "error", "message": "invalid_state"})
 					return
 				}
+
 				updated = stableRow
 			}
 
@@ -703,6 +787,7 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 					_ = removeDownloadFile(outputDir, updated.Filename)
 				}
 			}
+
 			writeJSON(w, http.StatusOK, map[string]any{"status": "success", "message": "canceled", "download": updated})
 		})
 
@@ -711,19 +796,23 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 				methodNotAllowed(w)
 				return
 			}
+
 			req, ok := parseControlRequest(w, r)
 			if !ok {
 				return
 			}
+
 			row, found, err := st.GetDownloadByID(r.Context(), req.ID)
 			if err != nil {
 				writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "message": "internal_error"})
 				return
 			}
+
 			if !found {
 				writeJSON(w, http.StatusNotFound, map[string]any{"status": "error", "message": "not_found"})
 				return
 			}
+
 			if row.Status != "completed" || strings.TrimSpace(row.Filename) == "" {
 				writeJSON(w, http.StatusConflict, map[string]any{"status": "error", "message": "not_playable"})
 				return
@@ -734,11 +823,13 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 				writeJSON(w, http.StatusNotFound, map[string]any{"status": "error", "message": "file_not_found"})
 				return
 			}
+
 			if err := openInDefaultPlayer(fullPath); err != nil {
 				slog.Error("failed to launch default player", "event", "player_launch_error", "id", req.ID, "error", err)
 				writeJSON(w, http.StatusInternalServerError, map[string]any{"status": "error", "message": "player_launch_failed"})
 				return
 			}
+
 			writeJSON(w, http.StatusOK, map[string]any{
 				"status":   "success",
 				"message":  "play_started",
@@ -751,10 +842,12 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 				methodNotAllowed(w)
 				return
 			}
+
 			conn, err := wsUpgrader.Upgrade(w, r, nil)
 			if err != nil {
 				return
 			}
+
 			defer conn.Close()
 
 			f := parseListFilter(r.URL.Query())
@@ -763,6 +856,7 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 				if err != nil {
 					return nil, err
 				}
+
 				if err := conn.WriteJSON(map[string]any{
 					"type":      "snapshot",
 					"downloads": rows,
@@ -770,6 +864,7 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 				}); err != nil {
 					return nil, err
 				}
+
 				return rows, nil
 			}
 			changes, unsubscribe := st.SubscribeChanges(512)
@@ -793,15 +888,18 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 					if !ok {
 						return
 					}
+
 					pendingDiff = true
 				case <-coalesceTicker.C:
 					if !pendingDiff {
 						continue
 					}
+
 					rows, err := st.ListDownloads(r.Context(), f)
 					if err != nil {
 						return
 					}
+
 					currentByID := mapDownloadsByID(rows)
 					diff := buildDownloadsDiff(prevByID, currentByID)
 					prevByID = currentByID
@@ -836,10 +934,12 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 			_, _ = w.Write([]byte("not found"))
 			return
 		}
+
 		if r.Method != http.MethodGet {
 			methodNotAllowed(w)
 			return
 		}
+
 		items := mgr.Snapshot("")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_ = ui.Dashboard(items).Render(context.Background(), w)
@@ -850,6 +950,7 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 			methodNotAllowed(w)
 			return
 		}
+
 		items := mgr.Snapshot("")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_ = ui.Dashboard(items).Render(context.Background(), w)
@@ -860,6 +961,7 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 			methodNotAllowed(w)
 			return
 		}
+
 		// Optional filter/sort controls
 		q := r.URL.Query()
 		status := strings.ToLower(strings.TrimSpace(q.Get("status")))
@@ -878,6 +980,7 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 					"error", err)
 				rows = nil
 			}
+
 			items = make([]*download.Item, 0, len(rows))
 			for i := range rows {
 				d := rows[i]
@@ -897,6 +1000,7 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 				default:
 					stt = download.StateQueued
 				}
+
 				items = append(items, &download.Item{
 					ID:           fmt.Sprintf("%d", d.ID),
 					URL:          d.URL,
@@ -920,8 +1024,10 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 						filtered = append(filtered, it)
 					}
 				}
+
 				items = filtered
 			}
+
 			if sortBy != "" {
 				less := func(i, j int) bool { return false }
 				switch sortBy {
@@ -931,10 +1037,12 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 						if ai == "" {
 							ai = items[i].URL
 						}
+
 						aj := items[j].Title
 						if aj == "" {
 							aj = items[j].URL
 						}
+
 						return strings.ToLower(ai) < strings.ToLower(aj)
 					}
 				case "status":
@@ -945,6 +1053,7 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 					// No exported timestamps on snapshot items; ignore
 					less = nil
 				}
+
 				if less != nil {
 					if order == "desc" {
 						sort.Slice(items, func(i, j int) bool { return less(j, i) })
@@ -954,6 +1063,7 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 				}
 			}
 		}
+
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_ = ui.QueueTable(items).Render(context.Background(), w)
 	})
@@ -963,12 +1073,14 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 			methodNotAllowed(w)
 			return
 		}
+
 		if err := r.ParseForm(); err != nil {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = w.Write([]byte(`<div class="text-red-600 text-sm">Invalid form data</div>`))
 			return
 		}
+
 		u := strings.TrimSpace(r.Form.Get("url"))
 		if !validURL(u) {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -1023,12 +1135,14 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 				methodNotAllowed(w)
 				return
 			}
+
 			if err := r.ParseForm(); err != nil {
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
 				w.WriteHeader(http.StatusBadRequest)
 				_, _ = w.Write([]byte(`<div class="text-red-600 text-sm">Invalid form data</div>`))
 				return
 			}
+
 			idStr := strings.TrimSpace(r.Form.Get("id"))
 			var id int64
 			if _, err := fmt.Sscanf(idStr, "%d", &id); err != nil || id <= 0 {
@@ -1062,6 +1176,7 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 				methodNotAllowed(w)
 				return
 			}
+
 			affected, err := st.RetryFailedDownloads(r.Context())
 			if err != nil {
 				logging.LogRetryFailed(0, err)
@@ -1070,6 +1185,7 @@ func New(mgr downloadManager, st *store.Store, outputDir string, opts ...Options
 				_, _ = w.Write([]byte(`<div class="text-red-600 text-sm">Failed to retry downloads</div>`))
 				return
 			}
+
 			// Return success response and trigger queue refresh
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusOK)
@@ -1116,6 +1232,7 @@ func parseControlRequest(w http.ResponseWriter, r *http.Request) (controlRequest
 		writeJSON(w, http.StatusBadRequest, map[string]any{"status": "error", "message": "invalid_request"})
 		return controlRequest{}, false
 	}
+
 	return req, true
 }
 
@@ -1141,11 +1258,13 @@ func parseListFilter(q url.Values) store.ListFilter {
 			f.Limit = n
 		}
 	}
+
 	if off := strings.TrimSpace(q.Get("offset")); off != "" {
 		if n, err := strconv.Atoi(off); err == nil && n >= 0 {
 			f.Offset = n
 		}
 	}
+
 	return f
 }
 
@@ -1159,6 +1278,7 @@ func mapDownloadsByID(rows []store.Download) map[int64]store.Download {
 	for _, row := range rows {
 		out[row.ID] = row
 	}
+
 	return out
 }
 
@@ -1174,6 +1294,7 @@ func buildDownloadsDiff(prev, current map[int64]store.Download) downloadsDiff {
 			diff.Upserts = append(diff.Upserts, row)
 		}
 	}
+
 	for id := range prev {
 		if _, ok := current[id]; !ok {
 			diff.Deletes = append(diff.Deletes, id)
@@ -1203,14 +1324,17 @@ func downloadsEqual(a, b store.Download) bool {
 		!a.UpdatedAt.Equal(b.UpdatedAt) {
 		return false
 	}
+
 	if len(a.ArtifactPaths) != len(b.ArtifactPaths) {
 		return false
 	}
+
 	for i := range a.ArtifactPaths {
 		if a.ArtifactPaths[i] != b.ArtifactPaths[i] {
 			return false
 		}
 	}
+
 	return true
 }
 
@@ -1232,6 +1356,7 @@ func buildBatchResponse(validURLCount int, dbIDs []int64, duplicateCount int, cr
 		if duplicateCount > 0 {
 			resp["duplicates_skipped"] = duplicateCount
 		}
+
 		return http.StatusInternalServerError, resp
 	}
 
@@ -1239,10 +1364,12 @@ func buildBatchResponse(validURLCount int, dbIDs []int64, duplicateCount int, cr
 	if duplicateCount > 0 {
 		response["duplicates_skipped"] = duplicateCount
 	}
+
 	if createFailureCount > 0 {
 		response["failed"] = createFailureCount
 		response["message"] = "partial_enqueued"
 	}
+
 	return http.StatusOK, response
 }
 
@@ -1250,16 +1377,20 @@ func validURL(u string) bool {
 	if len(u) == 0 || len(u) > 2048 { // sanity cap
 		return false
 	}
+
 	parsed, err := url.Parse(u)
 	if err != nil || parsed == nil {
 		return false
 	}
+
 	if parsed.Scheme != "http" && parsed.Scheme != "https" {
 		return false
 	}
+
 	if parsed.Host == "" {
 		return false
 	}
+
 	return true
 }
 
@@ -1268,12 +1399,15 @@ func normalizeHostPort(host, scheme string) string {
 	if err != nil {
 		return host
 	}
+
 	if (scheme == "https" && port == "443") || (scheme == "http" && port == "80") {
 		if strings.Contains(h, ":") {
 			return "[" + h + "]"
 		}
+
 		return h
 	}
+
 	return host
 }
 
@@ -1281,6 +1415,7 @@ func isHTTPSRequest(r *http.Request) bool {
 	if r.TLS != nil {
 		return true
 	}
+
 	proto := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Proto"), ",")[0])
 	return strings.EqualFold(proto, "https")
 }
@@ -1290,13 +1425,16 @@ func parseOriginHeader(r *http.Request) (origin string, present bool, valid bool
 	if len(values) == 0 {
 		return "", false, true
 	}
+
 	if len(values) > 1 {
 		return "", true, false
 	}
+
 	trimmed := strings.TrimSpace(values[0])
 	if trimmed == "" {
 		return "", true, false
 	}
+
 	return trimmed, true, true
 }
 
@@ -1305,9 +1443,11 @@ func isAllowedOriginValue(r *http.Request, origin string) bool {
 	if err != nil {
 		return false
 	}
+
 	if parsed.User != nil || parsed.Path != "" || parsed.RawQuery != "" || parsed.Fragment != "" {
 		return false
 	}
+
 	if parsed.Host == "" {
 		return false
 	}
@@ -1320,16 +1460,20 @@ func isAllowedOriginValue(r *http.Request, origin string) bool {
 		if r.Host == "" {
 			return false
 		}
+
 		expectedScheme := "http"
 		if isHTTPSRequest(r) {
 			expectedScheme = "https"
 		}
+
 		if scheme != expectedScheme {
 			return false
 		}
+
 		if !isAllowedSecFetchSite(r) {
 			return false
 		}
+
 		return strings.EqualFold(normalizeHostPort(parsed.Host, scheme), normalizeHostPort(r.Host, expectedScheme))
 	default:
 		return false
@@ -1355,9 +1499,11 @@ func isAllowedRequestOrigin(r *http.Request) bool {
 	if !valid {
 		return false
 	}
+
 	if present {
 		return isAllowedOriginValue(r, origin)
 	}
+
 	return isAllowedSecFetchSite(r)
 }
 
@@ -1382,6 +1528,7 @@ func corsMiddleware(next http.Handler) http.Handler {
 			if allowHeaders == "" {
 				allowHeaders = "Content-Type"
 			}
+
 			w.Header().Set("Access-Control-Allow-Headers", allowHeaders)
 			w.Header().Add("Vary", "Access-Control-Request-Headers")
 		}
@@ -1391,6 +1538,7 @@ func corsMiddleware(next http.Handler) http.Handler {
 				w.WriteHeader(http.StatusNoContent)
 				return
 			}
+
 			writeJSON(w, http.StatusForbidden, map[string]any{"status": "error", "message": "forbidden_origin"})
 			return
 		}
@@ -1408,13 +1556,16 @@ func removeDownloadFile(outputDir, filename string) error {
 	if strings.TrimSpace(filename) == "" {
 		return nil
 	}
+
 	fullPath := filepath.Join(outputDir, filename)
 	if _, err := os.Stat(fullPath); err != nil {
 		if os.IsNotExist(err) {
 			return nil
 		}
+
 		return err
 	}
+
 	return os.Remove(fullPath)
 }
 
@@ -1434,17 +1585,21 @@ func removeTrackedFiles(outputDir string, tracked []string) error {
 		if trimmed == "" {
 			continue
 		}
+
 		full := trimmed
 		if !filepath.IsAbs(full) {
 			full = filepath.Join(outputDir, full)
 		}
+
 		full, err = filepath.Abs(full)
 		if err != nil {
 			continue
 		}
+
 		if !isPathWithin(absOutputDir, full) {
 			continue
 		}
+
 		seen[full] = struct{}{}
 	}
 
@@ -1453,6 +1608,7 @@ func removeTrackedFiles(outputDir string, tracked []string) error {
 			return err
 		}
 	}
+
 	return nil
 }
 
@@ -1461,12 +1617,15 @@ func isPathWithin(base, target string) bool {
 	if err != nil {
 		return false
 	}
+
 	if rel == "." {
 		return true
 	}
+
 	if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return false
 	}
+
 	return true
 }
 
@@ -1479,13 +1638,16 @@ func waitForStableCanceled(ctx context.Context, st *store.Store, id int64, windo
 		if err != nil {
 			return store.Download{}, false, err
 		}
+
 		if !found {
 			return store.Download{}, false, nil
 		}
+
 		last = row
 		if row.Status != "canceled" {
 			return row, false, nil
 		}
+
 		if time.Now().After(deadline) {
 			return row, true, nil
 		}
@@ -1508,9 +1670,11 @@ func openInDefaultPlayer(path string) error {
 	default:
 		cmd = exec.Command("xdg-open", path)
 	}
+
 	if err := cmd.Start(); err != nil {
 		return err
 	}
+
 	go func() {
 		if err := cmd.Wait(); err != nil {
 			slog.Warn("default player exited with error", "event", "player_exit_error", "path", path, "error", err)
@@ -1556,6 +1720,7 @@ func (r *responseRecorder) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	if !ok {
 		return nil, nil, fmt.Errorf("response writer does not support hijacking")
 	}
+
 	return hijacker.Hijack()
 }
 
@@ -1564,6 +1729,7 @@ func (r *responseRecorder) Push(target string, opts *http.PushOptions) error {
 	if !ok {
 		return http.ErrNotSupported
 	}
+
 	return pusher.Push(target, opts)
 }
 
@@ -1576,6 +1742,7 @@ func logger(next http.Handler) http.Handler {
 		if r.URL.Path == "/dashboard/rows" {
 			return
 		}
+
 		logging.LogHTTPRequest(r.Method, r.URL.Path, r.RemoteAddr, time.Since(start), rec.statusCode, rec.bytesWritten)
 	})
 }

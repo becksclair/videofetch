@@ -99,6 +99,7 @@ func (s *recordingStore) hasCompletedProgress() bool {
 			}
 		}
 	}
+
 	return false
 }
 
@@ -112,6 +113,7 @@ func TestUpdateState_PersistsDuringClosing(t *testing.T) {
 	if _, err := m.registry.Create("id-1", "https://example.com/video"); err != nil {
 		t.Fatalf("registry create failed: %v", err)
 	}
+
 	if err := m.registry.Attach("id-1", 42); err != nil {
 		t.Fatalf("registry attach failed: %v", err)
 	}
@@ -140,6 +142,7 @@ func TestIsManagedByDBID(t *testing.T) {
 	if err != nil {
 		t.Fatalf("registry create failed: %v", err)
 	}
+
 	if err := m.registry.Attach("id-1", 99); err != nil {
 		t.Fatalf("registry attach failed: %v", err)
 	}
@@ -151,6 +154,7 @@ func TestIsManagedByDBID(t *testing.T) {
 	if err := m.registry.SetState("id-1", StateFailed, "boom"); err != nil {
 		t.Fatalf("registry set state failed: %v", err)
 	}
+
 	if got := m.IsManagedByDBID(99); got {
 		t.Fatalf("expected failed item to be unmanaged without active entry")
 	}
@@ -190,9 +194,11 @@ func TestProcessPendingDownload_ClaimConflictSkipsWork(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected nil error on claim conflict, got %v", err)
 	}
+
 	if st.updateMetaCalls != 0 {
 		t.Fatalf("expected no metadata work when claim fails")
 	}
+
 	if len(m.Snapshot("")) != 0 {
 		t.Fatalf("expected no queued manager items on claim conflict")
 	}
@@ -213,10 +219,12 @@ func TestProcessPendingDownload_UsesBoundedMetadataTimeout(t *testing.T) {
 		if !ok {
 			t.Fatalf("expected metadata context deadline to be set")
 		}
+
 		remaining := time.Until(deadline)
 		if remaining <= 0 || remaining > pendingMetadataTimeout+time.Second {
 			t.Fatalf("unexpected metadata deadline window: %s", remaining)
 		}
+
 		return MediaInfo{}, context.DeadlineExceeded
 	}
 
@@ -224,6 +232,7 @@ func TestProcessPendingDownload_UsesBoundedMetadataTimeout(t *testing.T) {
 	if err == nil {
 		t.Fatalf("expected metadata failure error")
 	}
+
 	if calls != pendingMetadataMaxAttempts {
 		t.Fatalf("expected %d metadata attempts, got %d", pendingMetadataMaxAttempts, calls)
 	}
@@ -246,6 +255,7 @@ func TestProcessPendingDownload_MetadataRetryEventuallySucceeds(t *testing.T) {
 		if attempts < 3 {
 			return MediaInfo{}, ErrNoMediaInfo
 		}
+
 		return MediaInfo{
 			Title:        "ok",
 			DurationSec:  12,
@@ -257,12 +267,15 @@ func TestProcessPendingDownload_MetadataRetryEventuallySucceeds(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected retry path to succeed, got %v", err)
 	}
+
 	if attempts != 3 {
 		t.Fatalf("expected 3 metadata attempts, got %d", attempts)
 	}
+
 	if st.updateMetaCalls != 1 {
 		t.Fatalf("expected metadata to be persisted once, got %d", st.updateMetaCalls)
 	}
+
 	if len(st.updateStatuses) != 0 {
 		t.Fatalf("expected no error status writes on eventual success, got %v", st.updateStatuses)
 	}
@@ -299,9 +312,11 @@ func TestProcessPendingDownload_UsesResolverAfterMetadataFailure(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected resolver fallback to succeed, got %v", err)
 	}
+
 	if st.updateMetaCalls != 1 {
 		t.Fatalf("expected resolved metadata to be persisted once, got %d", st.updateMetaCalls)
 	}
+
 	select {
 	case gotURL := <-downloadURLCh:
 		if gotURL != "https://yts.gg/torrent/download/AE0EB3BA28283246224DC74DC807ED0B7B014351" {
@@ -340,6 +355,7 @@ func TestProcessPendingDownload_AttachesDBBeforeWorkerStarts(t *testing.T) {
 		if progressStore.hasCompletedProgress() {
 			return
 		}
+
 		select {
 		case <-deadline:
 			statusCalls, progressCalls := progressStore.counts()
@@ -367,9 +383,11 @@ func TestProcessPendingDownload_MetadataNonRetryableFailsFast(t *testing.T) {
 	if err == nil {
 		t.Fatalf("expected metadata failure")
 	}
+
 	if attempts != 1 {
 		t.Fatalf("expected non-retryable failure to stop after 1 attempt, got %d", attempts)
 	}
+
 	if len(st.updateStatuses) == 0 || st.updateStatuses[len(st.updateStatuses)-1] != "failed" {
 		t.Fatalf("expected failed status write, got %v", st.updateStatuses)
 	}

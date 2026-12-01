@@ -22,9 +22,11 @@ func TestDashboard_HTML_OK(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("status=%d", w.Code)
 	}
+
 	if ct := strings.ToLower(w.Header().Get("Content-Type")); !strings.Contains(ct, "text/html") {
 		t.Fatalf("content-type=%s", ct)
 	}
+
 	body := w.Body.String()
 	if !strings.Contains(body, "VideoFetch Dashboard") || !strings.Contains(body, "htmx.org") {
 		t.Fatalf("html missing expected markers: %q", body)
@@ -44,6 +46,7 @@ func TestDashboard_Rows_OK(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("status=%d", w.Code)
 	}
+
 	if !strings.Contains(w.Body.String(), "table") || !strings.Contains(w.Body.String(), "downloading") {
 		t.Fatalf("rows html unexpected: %q", w.Body.String())
 	}
@@ -65,6 +68,7 @@ func TestDashboard_Rows_RenderPausedAndCanceledBadges(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("status=%d", w.Code)
 	}
+
 	body := w.Body.String()
 	if !strings.Contains(body, "paused") || !strings.Contains(body, "canceled") {
 		t.Fatalf("rows html missing paused/canceled badges: %q", body)
@@ -86,9 +90,11 @@ func TestDashboard_Enqueue_OK_And_Invalid(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d", w.Code)
 	}
+
 	if !strings.Contains(w.Body.String(), "✓ Video queued successfully") {
 		t.Fatalf("expected success message in response: %q", w.Body.String())
 	}
+
 	// Note: Enqueue is no longer called directly in async pattern
 
 	// Invalid URL
@@ -119,6 +125,7 @@ func TestDashboard_Enqueue_CreateFailure(t *testing.T) {
 	if w.Code != http.StatusInternalServerError {
 		t.Fatalf("expected 500, got %d body=%s", w.Code, w.Body.String())
 	}
+
 	if !strings.Contains(w.Body.String(), "Failed to queue video") {
 		t.Fatalf("expected queue failure message, got %q", w.Body.String())
 	}
@@ -142,23 +149,27 @@ func (m *mockMgr) PauseByDBID(dbID int64) bool {
 	if m.pauseFn == nil {
 		return false
 	}
+
 	return m.pauseFn(dbID)
 }
 func (m *mockMgr) CancelByDBID(dbID int64) bool {
 	if m.cancelFn == nil {
 		return false
 	}
+
 	return m.cancelFn(dbID)
 }
 func (m *mockMgr) ResumeByDBID(dbID int64) (bool, error) {
 	if m.resumeFn == nil {
 		return false, nil
 	}
+
 	return m.resumeFn(dbID)
 }
 func (m *mockMgr) IsManagedByDBID(dbID int64) bool {
 	if m.managedFn == nil {
 		return false
 	}
+
 	return m.managedFn(dbID)
 }

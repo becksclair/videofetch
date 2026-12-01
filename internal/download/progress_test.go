@@ -159,15 +159,19 @@ func TestShouldPersistProgress_FinerSubPercentThrottled(t *testing.T) {
 	if m.shouldPersistProgress("dl1", 0, 0.05, base) {
 		t.Fatalf("expected tiny sub-0.1%% update not to persist")
 	}
+
 	if !m.shouldPersistProgress("dl1", 0.05, 0.2, base) {
 		t.Fatalf("expected first >=0.1%% progress update to persist")
 	}
+
 	if m.shouldPersistProgress("dl1", 0.2, 0.4, base.Add(200*time.Millisecond)) {
 		t.Fatalf("expected sub-percent update within 500ms interval to be throttled")
 	}
+
 	if !m.shouldPersistProgress("dl1", 0.4, 0.5, base.Add(600*time.Millisecond)) {
 		t.Fatalf("expected sub-percent update after 500ms and >=0.1%% delta to persist")
 	}
+
 	if !m.shouldPersistProgress("dl1", 0.5, 1.0, base.Add(650*time.Millisecond)) {
 		t.Fatalf("expected integer percent crossing to persist immediately")
 	}

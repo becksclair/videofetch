@@ -68,6 +68,7 @@ func Open(path string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	// Conservative limits.
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
@@ -75,6 +76,7 @@ func Open(path string) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
+
 	return &Store{
 		db:   db,
 		subs: make(map[chan ChangeEvent]struct{}),
@@ -111,9 +113,11 @@ CREATE INDEX IF NOT EXISTS idx_downloads_url_status ON downloads(url, status);
 	if err := ensureColumn(db, "downloads", "filename", "TEXT"); err != nil {
 		return err
 	}
+
 	if err := ensureColumn(db, "downloads", "artifact_paths", "TEXT"); err != nil {
 		return err
 	}
+
 	if err := ensureColumn(db, "downloads", "error_message", "TEXT"); err != nil {
 		return err
 	}
@@ -126,6 +130,7 @@ func ensureColumn(db *sql.DB, table, column, colType string) error {
 	if err != nil {
 		return err
 	}
+
 	if hasCol {
 		return nil
 	}
@@ -139,6 +144,7 @@ func hasColumn(db *sql.DB, table, column string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+
 	defer rows.Close()
 
 	for rows.Next() {
@@ -153,10 +159,12 @@ func hasColumn(db *sql.DB, table, column string) (bool, error) {
 		if err := rows.Scan(&cid, &name, &colType, &notNull, &dfltValue, &pk); err != nil {
 			return false, err
 		}
+
 		if strings.EqualFold(name, column) {
 			return true, nil
 		}
 	}
+
 	return false, rows.Err()
 }
 
@@ -173,6 +181,7 @@ func (s *Store) SubscribeChanges(buffer int) (<-chan ChangeEvent, func()) {
 	if buffer <= 0 {
 		buffer = 64
 	}
+
 	ch := make(chan ChangeEvent, buffer)
 	s.subMu.Lock()
 	s.subs[ch] = struct{}{}
@@ -183,6 +192,7 @@ func (s *Store) SubscribeChanges(buffer int) (<-chan ChangeEvent, func()) {
 		if _, ok := s.subs[ch]; ok {
 			delete(s.subs, ch)
 		}
+
 		s.subMu.Unlock()
 	}
 	return ch, unsubscribe
@@ -194,6 +204,7 @@ func (s *Store) emitChange(evt ChangeEvent) {
 	for ch := range s.subs {
 		targets = append(targets, ch)
 	}
+
 	s.subMu.RUnlock()
 
 	for _, ch := range targets {
@@ -205,6 +216,7 @@ func (s *Store) emitChange(evt ChangeEvent) {
 			case <-ch:
 			default:
 			}
+
 			select {
 			case ch <- ChangeEvent{Type: ChangeUpsert, ID: 0}:
 			default:
@@ -218,6 +230,7 @@ func (s *Store) CreateDownload(ctx context.Context, url, title string, duration 
 	if url == "" {
 		return 0, ErrEmptyURL
 	}
+
 	// normalize status
 	st := normalizeStatus(status)
 	res, err := s.db.ExecContext(ctx, `
@@ -226,10 +239,12 @@ VALUES (?, ?, ?, ?, ?, ?, ?)`, url, title, duration, thumbnail, st, progress, "[
 	if err != nil {
 		return 0, err
 	}
+
 	id, err := res.LastInsertId()
 	if err != nil {
 		return 0, fmt.Errorf("get insert id: %w", err)
 	}
+
 	logging.LogDBCreate(id, url, title, int(duration), st, progress)
 	s.emitChange(ChangeEvent{Type: ChangeUpsert, ID: id})
 	return id, nil
@@ -242,10 +257,12 @@ func (s *Store) UpdateArtifacts(ctx context.Context, id int64, paths []string) e
 	if err != nil {
 		return err
 	}
+
 	_, err = s.db.ExecContext(ctx, `UPDATE downloads SET artifact_paths = ?, updated_at = ? WHERE id = ?`, string(payload), sqliteTimestampNow(), id)
 	if err != nil {
 		return err
 	}
+
 	logging.LogDBUpdate("update_artifacts", id, map[string]any{"artifact_count": len(cleaned)})
 	s.emitChange(ChangeEvent{Type: ChangeUpsert, ID: id})
 	return nil
@@ -257,6 +274,7 @@ func (s *Store) UpdateProgress(ctx context.Context, id int64, progress float64) 
 	if err != nil {
 		return err
 	}
+
 	slog.Debug("database updated",
 		"event", "db_update",
 		"operation", "update_progress",
@@ -283,13 +301,16 @@ func (s *Store) UpdateStatus(ctx context.Context, id int64, status string, errMs
 	} else {
 		_, err = s.db.ExecContext(ctx, `UPDATE downloads SET status = ?, error_message = NULL, updated_at = ? WHERE id = ?`, st, now, id)
 	}
+
 	if err != nil {
 		return err
 	}
+
 	fields := map[string]any{"status": st}
 	if errMsg != "" {
 		fields["error_message"] = errMsg
 	}
+
 	logging.LogDBUpdate("update_status", id, fields)
 	s.emitChange(ChangeEvent{Type: ChangeUpsert, ID: id})
 	return nil
@@ -304,17 +325,21 @@ func (s *Store) UpdateMeta(ctx context.Context, id int64, title string, duration
 		sets = append(sets, "title = ?")
 		args = append(args, title)
 	}
+
 	if duration > 0 {
 		sets = append(sets, "duration = ?")
 		args = append(args, duration)
 	}
+
 	if thumbnail != "" {
 		sets = append(sets, "thumbnail_url = ?")
 		args = append(args, thumbnail)
 	}
+
 	if len(sets) == 0 {
 		return nil
 	}
+
 	sets = append(sets, "updated_at = ?")
 	args = append(args, sqliteTimestampNow())
 	q := "UPDATE downloads SET " + strings.Join(sets, ", ") + " WHERE id = ?"
@@ -323,11 +348,13 @@ func (s *Store) UpdateMeta(ctx context.Context, id int64, title string, duration
 	if err != nil {
 		return err
 	}
+
 	// Only log fields that were updated
 	fields := map[string]any{"title": title, "duration": duration}
 	if thumbnail != "" {
 		fields["thumbnail_set"] = true
 	}
+
 	logging.LogDBUpdate("update_meta", id, fields)
 	s.emitChange(ChangeEvent{Type: ChangeUpsert, ID: id})
 	return nil
@@ -340,13 +367,16 @@ func (s *Store) TryClaimPending(ctx context.Context, id int64) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+
 	affected, err := res.RowsAffected()
 	if err != nil {
 		return false, err
 	}
+
 	if affected == 1 {
 		s.emitChange(ChangeEvent{Type: ChangeUpsert, ID: id})
 	}
+
 	return affected == 1, nil
 }
 
@@ -357,14 +387,17 @@ func (s *Store) TryCancel(ctx context.Context, id int64) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+
 	affected, err := res.RowsAffected()
 	if err != nil {
 		return false, err
 	}
+
 	if affected == 1 {
 		logging.LogDBUpdate("try_cancel", id, map[string]any{"status": "canceled"})
 		s.emitChange(ChangeEvent{Type: ChangeUpsert, ID: id})
 	}
+
 	return affected == 1, nil
 }
 
@@ -375,14 +408,17 @@ func (s *Store) TryCancelNotDownloading(ctx context.Context, id int64) (bool, er
 	if err != nil {
 		return false, err
 	}
+
 	affected, err := res.RowsAffected()
 	if err != nil {
 		return false, err
 	}
+
 	if affected == 1 {
 		logging.LogDBUpdate("try_cancel_not_downloading", id, map[string]any{"status": "canceled"})
 		s.emitChange(ChangeEvent{Type: ChangeUpsert, ID: id})
 	}
+
 	return affected == 1, nil
 }
 
@@ -393,14 +429,17 @@ func (s *Store) TryPause(ctx context.Context, id int64) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+
 	affected, err := res.RowsAffected()
 	if err != nil {
 		return false, err
 	}
+
 	if affected == 1 {
 		logging.LogDBUpdate("try_pause", id, map[string]any{"status": "paused"})
 		s.emitChange(ChangeEvent{Type: ChangeUpsert, ID: id})
 	}
+
 	return affected == 1, nil
 }
 
@@ -411,14 +450,17 @@ func (s *Store) TryPauseUnlessTerminal(ctx context.Context, id int64) (bool, err
 	if err != nil {
 		return false, err
 	}
+
 	affected, err := res.RowsAffected()
 	if err != nil {
 		return false, err
 	}
+
 	if affected == 1 {
 		logging.LogDBUpdate("try_pause_unless_terminal", id, map[string]any{"status": "paused"})
 		s.emitChange(ChangeEvent{Type: ChangeUpsert, ID: id})
 	}
+
 	return affected == 1, nil
 }
 
@@ -436,14 +478,17 @@ WHERE id = ? AND status IN ('paused', 'canceled', 'error')`, sqliteTimestampNow(
 	if err != nil {
 		return false, err
 	}
+
 	affected, err := res.RowsAffected()
 	if err != nil {
 		return false, err
 	}
+
 	if affected == 1 {
 		logging.LogDBUpdate("try_mark_resumed", id, map[string]any{"status": "downloading"})
 		s.emitChange(ChangeEvent{Type: ChangeUpsert, ID: id})
 	}
+
 	return affected == 1, nil
 }
 
@@ -458,14 +503,17 @@ WHERE id = ? AND status = 'downloading'`, sqliteTimestampNow(), id)
 	if err != nil {
 		return false, err
 	}
+
 	affected, err := res.RowsAffected()
 	if err != nil {
 		return false, err
 	}
+
 	if affected == 1 {
 		logging.LogDBUpdate("try_mark_pending_from_downloading", id, map[string]any{"status": "pending"})
 		s.emitChange(ChangeEvent{Type: ChangeUpsert, ID: id})
 	}
+
 	return affected == 1, nil
 }
 
@@ -492,10 +540,12 @@ func (s *Store) ListDownloads(ctx context.Context, f ListFilter) ([]Download, er
 	case "updated_at", "updated":
 		sortCol = "updated_at"
 	}
+
 	order := "DESC"
 	if strings.ToLower(f.Order) == "asc" {
 		order = "ASC"
 	}
+
 	var args []any
 	sb := strings.Builder{}
 	sb.WriteString("SELECT id, url, title, duration, thumbnail_url, status, progress, filename, artifact_paths, error_message, created_at, updated_at FROM downloads")
@@ -509,6 +559,7 @@ func (s *Store) ListDownloads(ctx context.Context, f ListFilter) ([]Download, er
 		sb.WriteString(" WHERE status = ?")
 		args = append(args, normalizeStatus(f.Status))
 	}
+
 	sb.WriteString(" ORDER BY ")
 	sb.WriteString(sortCol)
 	sb.WriteByte(' ')
@@ -526,10 +577,12 @@ func (s *Store) ListDownloads(ctx context.Context, f ListFilter) ([]Download, er
 		sb.WriteString(" LIMIT -1 OFFSET ?")
 		args = append(args, f.Offset)
 	}
+
 	rows, err := s.db.QueryContext(ctx, sb.String(), args...)
 	if err != nil {
 		return nil, err
 	}
+
 	defer rows.Close()
 	out := make([]Download, 0, 64)
 	for rows.Next() {
@@ -540,11 +593,13 @@ func (s *Store) ListDownloads(ctx context.Context, f ListFilter) ([]Download, er
 		if err := rows.Scan(&d.ID, &d.URL, &d.Title, &d.Duration, &d.ThumbnailURL, &d.Status, &d.Progress, &filename, &artifactPaths, &errorMessage, &d.CreatedAt, &d.UpdatedAt); err != nil {
 			return nil, err
 		}
+
 		d.Filename = filename.String
 		d.ArtifactPaths = parseArtifactPaths(artifactPaths.String)
 		d.ErrorMessage = errorMessage.String
 		out = append(out, d)
 	}
+
 	return out, rows.Err()
 }
 
@@ -563,9 +618,11 @@ WHERE id = ?`, id).Scan(
 	if errors.Is(err, sql.ErrNoRows) {
 		return Download{}, false, nil
 	}
+
 	if err != nil {
 		return Download{}, false, err
 	}
+
 	d.Filename = filename.String
 	d.ArtifactPaths = parseArtifactPaths(artifactPaths.String)
 	d.ErrorMessage = errorMessage.String
@@ -578,6 +635,7 @@ func (s *Store) UpdateFilename(ctx context.Context, id int64, filename string) e
 	if err != nil {
 		return err
 	}
+
 	logging.LogDBUpdate("update_filename", id, map[string]any{"filename": filename})
 	s.emitChange(ChangeEvent{Type: ChangeUpsert, ID: id})
 	return nil
@@ -589,6 +647,7 @@ func (s *Store) DeleteDownload(ctx context.Context, id int64) error {
 	if err != nil {
 		return err
 	}
+
 	logging.LogDBOperation("delete_download", id, nil)
 	s.emitChange(ChangeEvent{Type: ChangeDelete, ID: id})
 	return nil
@@ -600,15 +659,18 @@ func (s *Store) DeleteHistory(ctx context.Context) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
+
 	affected, err := result.RowsAffected()
 	if err != nil {
 		return 0, err
 	}
+
 	logging.LogDBOperation("delete_history", 0, nil)
 	if affected > 0 {
 		// Trigger a list resync for subscribers; bulk deletes may involve many rows.
 		s.emitChange(ChangeEvent{Type: ChangeUpsert, ID: 0})
 	}
+
 	return affected, nil
 }
 
@@ -617,11 +679,13 @@ func (s *Store) IsURLCompleted(ctx context.Context, url string) (bool, error) {
 	if url == "" {
 		return false, ErrEmptyURL
 	}
+
 	var count int
 	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM downloads WHERE url = ? AND status = 'completed'`, url).Scan(&count)
 	if err != nil {
 		return false, err
 	}
+
 	return count > 0, nil
 }
 
@@ -646,9 +710,11 @@ LIMIT 1`, inputURL).Scan(
 	if errors.Is(err, sql.ErrNoRows) {
 		return Download{}, false, nil
 	}
+
 	if err != nil {
 		return Download{}, false, err
 	}
+
 	d.Filename = filename.String
 	d.ArtifactPaths = parseArtifactPaths(artifactPaths.String)
 	d.ErrorMessage = errorMessage.String
@@ -660,6 +726,7 @@ func (s *Store) GetPendingDownloads(ctx context.Context, limit int) ([]Download,
 	if limit <= 0 {
 		limit = 10
 	}
+
 	query := `SELECT id, url, title, duration, thumbnail_url, status, progress, filename, artifact_paths, error_message, created_at, updated_at
 			  FROM downloads 
 			  WHERE status = 'pending' 
@@ -670,6 +737,7 @@ func (s *Store) GetPendingDownloads(ctx context.Context, limit int) ([]Download,
 	if err != nil {
 		return nil, err
 	}
+
 	defer rows.Close()
 
 	var downloads []Download
@@ -683,17 +751,22 @@ func (s *Store) GetPendingDownloads(ctx context.Context, limit int) ([]Download,
 		if err != nil {
 			return nil, err
 		}
+
 		if filename.Valid {
 			d.Filename = filename.String
 		}
+
 		if artifactPaths.Valid {
 			d.ArtifactPaths = parseArtifactPaths(artifactPaths.String)
 		}
+
 		if errorMessage.Valid {
 			d.ErrorMessage = errorMessage.String
 		}
+
 		downloads = append(downloads, d)
 	}
+
 	return downloads, rows.Err()
 }
 
@@ -712,6 +785,7 @@ func (s *Store) GetIncompleteDownloads(ctx context.Context, limit int) ([]interf
 	if limit <= 0 {
 		limit = 50 // reasonable default for startup retry
 	}
+
 	query := `SELECT id, url, title, duration, thumbnail_url, status, progress, filename, artifact_paths, error_message, created_at, updated_at
 			  FROM downloads
 			  WHERE status IN ('pending', 'downloading', 'error')
@@ -722,6 +796,7 @@ func (s *Store) GetIncompleteDownloads(ctx context.Context, limit int) ([]interf
 	if err != nil {
 		return nil, err
 	}
+
 	defer rows.Close()
 
 	var downloads []interface {
@@ -743,17 +818,22 @@ func (s *Store) GetIncompleteDownloads(ctx context.Context, limit int) ([]interf
 		if err != nil {
 			return nil, err
 		}
+
 		if filename.Valid {
 			d.Filename = filename.String
 		}
+
 		if artifactPaths.Valid {
 			d.ArtifactPaths = parseArtifactPaths(artifactPaths.String)
 		}
+
 		if errorMessage.Valid {
 			d.ErrorMessage = errorMessage.String
 		}
+
 		downloads = append(downloads, &d)
 	}
+
 	return downloads, rows.Err()
 }
 
@@ -776,6 +856,7 @@ func (s *Store) GetPendingDownloadsForWorker(ctx context.Context, limit int) ([]
 			"status":        d.Status,
 		}
 	}
+
 	return result, nil
 }
 
@@ -786,6 +867,7 @@ func (s *Store) CountDownloadsByStatus(ctx context.Context, status string) (int6
 	if err != nil {
 		return 0, err
 	}
+
 	return count, nil
 }
 
@@ -795,14 +877,17 @@ func (s *Store) RetryFailedDownloads(ctx context.Context) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
+
 	affected, err := result.RowsAffected()
 	if err != nil {
 		return 0, err
 	}
+
 	logging.LogRetryFailed(affected, nil)
 	if affected > 0 {
 		s.emitChange(ChangeEvent{Type: ChangeUpsert, ID: 0})
 	}
+
 	return affected, nil
 }
 
@@ -825,10 +910,12 @@ func parseArtifactPaths(input string) []string {
 	if trimmed == "" {
 		return nil
 	}
+
 	var parsed []string
 	if err := json.Unmarshal([]byte(trimmed), &parsed); err != nil {
 		return nil
 	}
+
 	return cleanArtifactPaths(parsed)
 }
 
@@ -836,6 +923,7 @@ func cleanArtifactPaths(paths []string) []string {
 	if len(paths) == 0 {
 		return nil
 	}
+
 	seen := make(map[string]struct{}, len(paths))
 	out := make([]string, 0, len(paths))
 	for _, path := range paths {
@@ -843,11 +931,14 @@ func cleanArtifactPaths(paths []string) []string {
 		if p == "" {
 			continue
 		}
+
 		if _, ok := seen[p]; ok {
 			continue
 		}
+
 		seen[p] = struct{}{}
 		out = append(out, p)
 	}
+
 	return out
 }

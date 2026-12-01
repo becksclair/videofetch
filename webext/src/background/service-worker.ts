@@ -53,13 +53,16 @@ function parseNotificationStatusEntry(value: unknown): NotificationStatusEntry |
   if (isDownloadStatus(value)) {
     return { status: value };
   }
+
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return null;
   }
+
   const entry = value as Partial<NotificationStatusEntry>;
   if (!isDownloadStatus(entry.status)) {
     return null;
   }
+
   return {
     status: entry.status,
     url: typeof entry.url === 'string' ? entry.url : undefined,
@@ -82,6 +85,7 @@ async function loadNotificationStatuses(): Promise<Map<number, NotificationStatu
       statuses.set(numericID, entry);
     }
   }
+
   return statuses;
 }
 
@@ -90,6 +94,7 @@ async function saveNotificationStatuses(statuses: Map<number, NotificationStatus
   for (const [id, entry] of statuses) {
     payload[String(id)] = entry;
   }
+
   await ext.storage.local.set({ [NOTIFICATION_STATUS_KEY]: payload });
 }
 
@@ -98,16 +103,21 @@ async function clearNotificationStatuses(): Promise<void> {
 }
 
 function notify(title: string, message: string): void {
-  void ext.notifications.create({
-    type: 'basic',
-    iconUrl: 'icons/icon-128.png',
-    title,
-    message
-  }).catch(() => undefined);
+  void ext.notifications
+    .create({
+      type: 'basic',
+      iconUrl: 'icons/icon-128.png',
+      title,
+      message
+    })
+    .catch(() => undefined);
 }
 
 function notifyServerPermissionRequired(): void {
-  notify('VideoFetch server access required', 'Open VideoFetch extension settings and save the server URL to grant access.');
+  notify(
+    'VideoFetch server access required',
+    'Open VideoFetch extension settings and save the server URL to grant access.'
+  );
 }
 
 async function ensureMenus(): Promise<void> {
@@ -133,9 +143,11 @@ function extractContextUrl(info: chrome.contextMenus.OnClickData, tab?: chrome.t
   if (info.menuItemId === MENU_IDS.link) {
     return info.linkUrl || null;
   }
+
   if (info.menuItemId === MENU_IDS.media) {
     return info.srcUrl || null;
   }
+
   return info.pageUrl || tab?.url || null;
 }
 
@@ -155,27 +167,33 @@ async function enqueueURL(url: string, source: 'context_menu' | 'toolbar' | 'com
       notifyServerPermissionRequired();
       return;
     }
+
     await enqueueSingle(settings.serverBaseUrl, url);
     notify('VideoFetch queued', url);
-    void ext.runtime.sendMessage({
-      type: 'videofetch.enqueued',
-      url,
-      source
-    }).catch(() => undefined);
+    void ext.runtime
+      .sendMessage({
+        type: 'videofetch.enqueued',
+        url,
+        source
+      })
+      .catch(() => undefined);
   } catch (error) {
     if (isAuthRequiredError(error)) {
-      notify('VideoFetch sign-in required', 'Open VideoFetch in a tab to refresh your Cloudflare Access session, then try again.');
+      notify(
+        'VideoFetch sign-in required',
+        'Open VideoFetch in a tab to refresh your Cloudflare Access session, then try again.'
+      );
       return;
     }
+
     notify('VideoFetch enqueue failed', String(error));
   }
 }
 
 function openSidePanelInCurrentWindow(): void {
-  void openPrimaryPanel()
-    .catch((error) => {
-      notify('VideoFetch', `Failed to open side panel: ${String(error)}`);
-    });
+  void openPrimaryPanel().catch((error) => {
+    notify('VideoFetch', `Failed to open side panel: ${String(error)}`);
+  });
 }
 
 async function enqueueActiveTabURL(source: 'toolbar' | 'command'): Promise<void> {
@@ -184,6 +202,7 @@ async function enqueueActiveTabURL(source: 'toolbar' | 'command'): Promise<void>
     notify('VideoFetch enqueue failed', 'Current tab does not have a URL.');
     return;
   }
+
   await enqueueURL(tab.url, source);
 }
 
@@ -191,6 +210,7 @@ function shouldNotifyTransition(next: DownloadStatus, previous?: DownloadStatus)
   if (!previous || previous === next) {
     return false;
   }
+
   return terminalStatuses.has(next);
 }
 
@@ -223,6 +243,7 @@ async function pollNotificationsOnce(): Promise<void> {
     await clearNotificationStatuses();
     return;
   }
+
   if (!(await hasServerPermission(settings.serverBaseUrl))) {
     await clearNotificationStatuses();
     return;
@@ -235,6 +256,7 @@ async function pollNotificationsOnce(): Promise<void> {
       nextStatusById.set(id, entry);
     }
   }
+
   const rows = await fetchNotificationRows(settings.serverBaseUrl);
   for (const row of rows) {
     const previousEntry = lastStatusById.get(row.id);
@@ -243,8 +265,10 @@ async function pollNotificationsOnce(): Promise<void> {
       const title = row.title?.trim() || row.url;
       notify(`VideoFetch: ${row.status.toUpperCase()}`, `${title}`);
     }
+
     nextStatusById.set(row.id, notificationEntryForRow(row));
   }
+
   await saveNotificationStatuses(nextStatusById);
 }
 
@@ -275,6 +299,7 @@ ext.contextMenus.onClicked.addListener((info, tab) => {
       notify('VideoFetch enqueue failed', 'Selected context does not provide an http/https URL.');
       return;
     }
+
     await enqueueURL(url, 'context_menu');
   })();
 });
@@ -285,6 +310,7 @@ ext.action.onClicked.addListener((tab) => {
       await enqueueURL(tab.url, 'toolbar');
       return;
     }
+
     await enqueueActiveTabURL('toolbar');
   })();
 });
@@ -294,6 +320,7 @@ ext.commands.onCommand.addListener((command) => {
     openSidePanelInCurrentWindow();
     return;
   }
+
   if (command === COMMAND_IDS.enqueueCurrentPage) {
     void enqueueActiveTabURL('command');
   }

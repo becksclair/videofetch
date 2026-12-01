@@ -42,6 +42,7 @@ func TestDatabasePersistence(t *testing.T) {
 		if err != nil {
 			t.Fatalf("failed to open database: %v", err)
 		}
+
 		defer st.Close()
 
 		// Create download manager with store
@@ -63,6 +64,7 @@ func TestDatabasePersistence(t *testing.T) {
 		if err != nil {
 			t.Fatalf("failed to submit download: %v", err)
 		}
+
 		defer resp.Body.Close()
 
 		if resp.StatusCode != http.StatusOK {
@@ -111,6 +113,7 @@ func TestDatabasePersistence(t *testing.T) {
 		if err != nil {
 			t.Fatalf("failed to reopen database: %v", err)
 		}
+
 		defer st.Close()
 
 		// Create new manager (simulating restart)
@@ -127,6 +130,7 @@ func TestDatabasePersistence(t *testing.T) {
 		if err != nil {
 			t.Fatalf("failed to get downloads: %v", err)
 		}
+
 		defer resp.Body.Close()
 
 		if resp.StatusCode != http.StatusOK {
@@ -154,6 +158,7 @@ func TestDatabasePersistence(t *testing.T) {
 		if err != nil {
 			t.Fatalf("failed to get dashboard: %v", err)
 		}
+
 		defer resp.Body.Close()
 
 		if resp.StatusCode != http.StatusOK {
@@ -177,6 +182,7 @@ func TestDatabasePersistence(t *testing.T) {
 		if err != nil {
 			t.Fatalf("failed to open database: %v", err)
 		}
+
 		defer st.Close()
 
 		mgr := download.NewManager(outputDir, 2, 8)
@@ -191,6 +197,7 @@ func TestDatabasePersistence(t *testing.T) {
 		if err != nil {
 			t.Fatalf("failed to filter downloads: %v", err)
 		}
+
 		defer resp.Body.Close()
 
 		if resp.StatusCode != http.StatusOK {

@@ -51,6 +51,7 @@ export default defineConfig({
           if (chunk.name === 'background') {
             return 'background.js';
           }
+
           return 'assets/[name].js';
         },
         chunkFileNames: 'assets/chunk-[name].js',

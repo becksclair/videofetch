@@ -16,7 +16,9 @@ func ShortID(id string) string {
 		if count >= maxLen {
 			return id[:i]
 		}
+
 		count++
 	}
+
 	return id
 }

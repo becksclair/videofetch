@@ -18,6 +18,7 @@ func NewItemRegistry(capacity int) *ItemRegistry {
 	if capacity <= 0 {
 		capacity = 128
 	}
+
 	return &ItemRegistry{
 		downloads: make(map[string]*Item, capacity),
 	}
@@ -56,6 +57,7 @@ func (r *ItemRegistry) Get(id string) *Item {
 		cp := *it
 		return &cp
 	}
+
 	return nil
 }
 
@@ -86,6 +88,7 @@ func (r *ItemRegistry) Snapshot(id string) []*Item {
 			cp := *it
 			return []*Item{&cp}
 		}
+
 		return []*Item{}
 	}
 
@@ -94,6 +97,7 @@ func (r *ItemRegistry) Snapshot(id string) []*Item {
 		cp := *it
 		out = append(out, &cp)
 	}
+
 	return out
 }
 
@@ -112,9 +116,11 @@ func (r *ItemRegistry) SetMeta(id, title string, duration int64, thumbnail strin
 		if title != "" {
 			it.Title = title
 		}
+
 		if duration > 0 {
 			it.Duration = duration
 		}
+
 		if thumbnail != "" {
 			it.ThumbnailURL = thumbnail
 		}
@@ -166,6 +172,7 @@ func (r *ItemRegistry) Delete(id string) bool {
 		delete(r.downloads, id)
 		return true
 	}
+
 	return false
 }
 
@@ -187,5 +194,6 @@ func (r *ItemRegistry) GetWithDBID(dbID int64) *Item {
 			return &cp
 		}
 	}
+
 	return nil
 }

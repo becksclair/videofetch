@@ -23,14 +23,17 @@ function isAuthChallengeResponse(response: Response): boolean {
   if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400)) {
     return true;
   }
+
   const wwwAuth = response.headers.get('www-authenticate')?.toLowerCase() ?? '';
   if (wwwAuth.includes('cloudflare-access')) {
     return true;
   }
+
   const contentType = response.headers.get('content-type')?.toLowerCase() ?? '';
   if ((response.status === 401 || response.status === 403) && !contentType.includes('application/json')) {
     return true;
   }
+
   return false;
 }
 
@@ -56,9 +59,11 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
     if (response.ok && contentType.includes('text/html')) {
       throw new AuthRequiredError();
     }
+
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}`);
     }
+
     throw new Error(`Unexpected response (${response.status})`);
   }
 
@@ -66,6 +71,7 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   if (!response.ok) {
     throw new Error(payload.message || `Request failed (${response.status})`);
   }
+
   return payload;
 }
 
@@ -92,6 +98,7 @@ export async function checkHealth(baseUrl: string): Promise<string> {
   if (body !== 'ok') {
     throw new Error(`Unexpected health response: ${body || '(empty)'}`);
   }
+
   return body;
 }
 
@@ -192,14 +199,17 @@ export function decodeWsMessage(raw: string): WsMessage | null {
     if (data.type === 'snapshot' && Array.isArray(data.downloads)) {
       return data;
     }
+
     if (data.type === 'diff' && Array.isArray(data.upserts) && Array.isArray(data.deletes)) {
       return data;
     }
+
     if (data.type === 'heartbeat') {
       return data;
     }
   } catch {
     return null;
   }
+
   return null;
 }
