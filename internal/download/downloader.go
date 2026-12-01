@@ -49,6 +49,7 @@ func (d *Downloader) SetConcurrentFragments(n int) {
 	if n < 1 {
 		n = 1
 	}
+
 	d.concurrentFragments = n
 }
 
@@ -72,10 +73,12 @@ func (d *Downloader) SaveInfoJSON(id string, raw []byte) error {
 	if id == "" || len(raw) == 0 {
 		return nil
 	}
+
 	tempDir := d.tempDirForID(id)
 	if err := os.MkdirAll(tempDir, 0o755); err != nil {
 		return err
 	}
+
 	return os.WriteFile(filepath.Join(tempDir, infoJSONFilename), raw, 0o600)
 }
 
@@ -85,10 +88,12 @@ func freshInfoJSONPath(tempDir string) string {
 	if err != nil {
 		return ""
 	}
+
 	if st.IsDir() || st.Size() == 0 || time.Since(st.ModTime()) > infoJSONMaxAge {
 		_ = os.Remove(p)
 		return ""
 	}
+
 	return p
 }
 
@@ -124,6 +129,7 @@ func (d *Downloader) Download(ctx context.Context, id, url string) error {
 		if mkErr := os.MkdirAll(tempDir, 0o755); mkErr != nil {
 			return fmt.Errorf("ensure temp dir for thumbnail fallback: %w", mkErr)
 		}
+
 		return runAttempt("", false)
 	}
 
@@ -146,9 +152,11 @@ func (d *Downloader) Download(ctx context.Context, id, url string) error {
 	} else if err != nil && ctx.Err() == nil && shouldRetryWithoutThumbnail(err) {
 		err = retryWithoutThumb()
 	}
+
 	if err != nil {
 		return err
 	}
+
 	_ = os.RemoveAll(tempDir)
 
 	logging.LogYTDLPCommand(id, url, outTpl, true)
@@ -159,6 +167,7 @@ func (d *Downloader) downloadTorrent(ctx context.Context, id, rawURL string) err
 	if _, err := exec.LookPath("aria2c"); err != nil {
 		return fmt.Errorf("aria2c_not_found: %w", err)
 	}
+
 	if err := os.MkdirAll(d.outDir, 0o755); err != nil {
 		return fmt.Errorf("create output dir: %w", err)
 	}
@@ -177,9 +186,11 @@ func (d *Downloader) downloadTorrent(ctx context.Context, id, rawURL string) err
 	if err := d.executeAria2(id, cmd); err != nil {
 		return err
 	}
+
 	if d.onProgress != nil {
 		d.onProgress(id, 100)
 	}
+
 	return nil
 }
 
@@ -202,6 +213,7 @@ func buildYTDLPArgsWithInfo(url, infoJSONPath, outTpl, outDir, tempDir string, e
 	} else {
 		args = append(args, "--no-playlist", url)
 	}
+
 	args = append(args,
 		"--progress-template", "download:%(progress)j",
 		"--newline",
@@ -213,9 +225,11 @@ func buildYTDLPArgsWithInfo(url, infoJSONPath, outTpl, outDir, tempDir string, e
 	if concurrentFragments > 1 {
 		args = append(args, "--concurrent-fragments", fmt.Sprintf("%d", concurrentFragments))
 	}
+
 	if embedThumbnail {
 		args = append(args, "--embed-thumbnail", "--convert-thumbnails", "jpg")
 	}
+
 	args = append(args,
 		// "--embed-subs",
 		"--embed-metadata",
@@ -230,10 +244,12 @@ func cleanupThumbnailFiles(dir string) {
 	if err != nil {
 		return
 	}
+
 	for _, entry := range entries {
 		if entry.IsDir() {
 			continue
 		}
+
 		switch strings.ToLower(filepath.Ext(entry.Name())) {
 		case ".jpg", ".jpeg", ".png", ".webp", ".avif":
 			_ = os.Remove(filepath.Join(dir, entry.Name()))
@@ -245,6 +261,7 @@ func shouldRetryWithoutThumbnail(err error) bool {
 	if err == nil {
 		return false
 	}
+
 	msg := strings.ToLower(err.Error())
 	return strings.Contains(msg, "postprocessing: error opening output files") ||
 		strings.Contains(msg, "the extracted extension") ||
@@ -280,24 +297,29 @@ func (d *Downloader) CleanupArtifacts(id, filename string, trackedPaths []string
 		if !filepath.IsAbs(fullPath) {
 			fullPath = filepath.Join(d.outDir, fullPath)
 		}
+
 		fullPath, err = filepath.Abs(fullPath)
 		if err != nil {
 			errs = append(errs, err)
 			continue
 		}
+
 		inside, err := pathWithin(absOutDir, fullPath)
 		if err != nil {
 			errs = append(errs, err)
 			continue
 		}
+
 		if !inside {
 			errs = append(errs, fmt.Errorf("refusing to delete file outside output dir: %s", fullPath))
 			continue
 		}
+
 		if err := os.Remove(fullPath); err != nil && !os.IsNotExist(err) {
 			errs = append(errs, err)
 		}
 	}
+
 	return errors.Join(errs...)
 }
 
@@ -307,6 +329,7 @@ func (d *Downloader) executeWithProgressTracking(id string, cmd *exec.Cmd) error
 	if err != nil {
 		return fmt.Errorf("stderr: %w", err)
 	}
+
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return fmt.Errorf("stdout: %w", err)
@@ -344,8 +367,10 @@ func (d *Downloader) executeWithProgressTracking(id string, cmd *exec.Cmd) error
 		if tail != "" {
 			return fmt.Errorf("yt-dlp: %w: %s", waitErr, tail)
 		}
+
 		return fmt.Errorf("yt-dlp: %w", waitErr)
 	}
+
 	if filename := extractFilename(combined); filename != "" && d.onFilename != nil {
 		d.onFilename(id, filename)
 	}
@@ -358,6 +383,7 @@ func (d *Downloader) executeAria2(id string, cmd *exec.Cmd) error {
 	if err != nil {
 		return fmt.Errorf("stderr: %w", err)
 	}
+
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return fmt.Errorf("stdout: %w", err)
@@ -387,11 +413,14 @@ func (d *Downloader) executeAria2(id string, cmd *exec.Cmd) error {
 		if tail != "" {
 			return fmt.Errorf("aria2c: %w: %s", waitErr, tail)
 		}
+
 		return fmt.Errorf("aria2c: %w", waitErr)
 	}
+
 	if filename := state.Filename(); filename != "" && d.onFilename != nil {
 		d.onFilename(id, filename)
 	}
+
 	return nil
 }
 
@@ -412,6 +441,7 @@ func (s *aria2ProgressState) UpdateProgress(progress float64) (float64, bool) {
 	if progress < s.last {
 		return s.last, false
 	}
+
 	s.last = progress
 	return progress, true
 }
@@ -421,10 +451,12 @@ func (s *aria2ProgressState) SetFilename(line string) {
 	if len(match) < 2 {
 		return
 	}
+
 	filename := filepath.Base(strings.TrimSpace(match[1]))
 	if filename == "" {
 		return
 	}
+
 	s.mu.Lock()
 	s.filename = filename
 	s.mu.Unlock()
@@ -444,23 +476,29 @@ func (d *Downloader) parseAria2Progress(id string, sc *bufio.Scanner, state *ari
 		if outputTail != nil {
 			outputTail.AppendLine(line)
 		}
+
 		if state != nil {
 			state.SetFilename(line)
 		}
+
 		match := aria2PercentPattern.FindStringSubmatch(line)
 		if len(match) < 2 {
 			continue
 		}
+
 		var progress float64
 		if _, err := fmt.Sscanf(match[1], "%f", &progress); err != nil {
 			continue
 		}
+
 		if progress < 0 {
 			progress = 0
 		}
+
 		if progress > 100 {
 			progress = 100
 		}
+
 		if state != nil {
 			var ok bool
 			progress, ok = state.UpdateProgress(progress)
@@ -468,10 +506,12 @@ func (d *Downloader) parseAria2Progress(id string, sc *bufio.Scanner, state *ari
 				continue
 			}
 		}
+
 		if d.onProgress != nil {
 			d.onProgress(id, progress)
 		}
 	}
+
 	if err := sc.Err(); err != nil {
 		logging.LogProgressScanError(id, err)
 	}
@@ -482,6 +522,7 @@ func extractAria2Filename(output string) string {
 	if len(match) < 2 {
 		return ""
 	}
+
 	return filepath.Base(strings.TrimSpace(match[1]))
 }
 
@@ -499,6 +540,7 @@ func (b *tailBuffer) AppendLine(line string) {
 	if strings.TrimSpace(line) == "" {
 		return
 	}
+
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.value == "" {
@@ -506,6 +548,7 @@ func (b *tailBuffer) AppendLine(line string) {
 	} else {
 		b.value += "\n" + line
 	}
+
 	b.value = tailString(b.value, b.limit)
 }
 
@@ -570,11 +613,13 @@ func (d *Downloader) parseProgress(id string, sc *bufio.Scanner) {
 			} else if p < 0 {
 				p = 0
 			}
+
 			if d.onProgress != nil {
 				d.onProgress(id, p)
 			}
 		}
 	}
+
 	if err := sc.Err(); err != nil {
 		logging.LogProgressScanError(id, err)
 	}
@@ -593,6 +638,7 @@ func extractFilename(output string) string {
 		if line == "" {
 			continue
 		}
+
 		// Prefer explicit final filename from merger stage
 		if strings.Contains(line, "Merging formats into") {
 			// Support both single and double quotes
@@ -608,6 +654,7 @@ func extractFilename(output string) string {
 				}
 			}
 		}
+
 		// If yt-dlp says file already exists, that includes the final filename
 		if strings.HasPrefix(line, "[download]") && strings.Contains(line, "has already been downloaded") {
 			// Format: [download] Title-id.mp4 has already been downloaded
@@ -620,12 +667,14 @@ func extractFilename(output string) string {
 					continue
 				}
 			}
+
 			parts := strings.Fields(line)
 			if len(parts) >= 2 {
 				alreadyDLName = filepath.Base(parts[1])
 				continue
 			}
 		}
+
 		// Record destination lines as a fallback (may be intermediate e.g., fXXX selections)
 		if strings.Contains(line, "Destination:") {
 			parts := strings.SplitN(line, "Destination:", 2)
@@ -636,6 +685,7 @@ func extractFilename(output string) string {
 			}
 		}
 	}
+
 	switch {
 	case mergedName != "":
 		return mergedName
@@ -658,9 +708,11 @@ func extractArtifactPaths(output string, outDir string) []string {
 		if path == "" {
 			return
 		}
+
 		if _, ok := seen[path]; ok {
 			return
 		}
+
 		seen[path] = struct{}{}
 		out = append(out, path)
 	}
@@ -670,19 +722,24 @@ func extractArtifactPaths(output string, outDir string) []string {
 		if line == "" {
 			continue
 		}
+
 		if strings.Contains(line, "Destination:") {
 			parts := strings.SplitN(line, "Destination:", 2)
 			if len(parts) == 2 {
 				add(parts[1])
 			}
+
 			continue
 		}
+
 		if strings.Contains(line, "Merging formats into") {
 			if quoted := extractQuotedPath(line); quoted != "" {
 				add(quoted)
 			}
+
 			continue
 		}
+
 		if strings.HasPrefix(line, "[download]") && strings.Contains(line, "has already been downloaded") {
 			if i := strings.Index(line, "] "); i != -1 {
 				rest := line[i+2:]
@@ -702,12 +759,14 @@ func extractQuotedPath(line string) string {
 	if start == -1 {
 		return ""
 	}
+
 	quote := line[start]
 	rest := line[start+1:]
 	end := strings.IndexByte(rest, quote)
 	if end == -1 {
 		return ""
 	}
+
 	return rest[:end]
 }
 
@@ -717,9 +776,11 @@ func normalizeArtifactPath(raw string, outDir string) string {
 	if path == "" {
 		return ""
 	}
+
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(outDir, path)
 	}
+
 	return filepath.Clean(path)
 }
 
@@ -728,9 +789,11 @@ func pathWithin(base, target string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+
 	if rel == "." {
 		return true, nil
 	}
+
 	return !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && rel != "..", nil
 }
 
@@ -742,12 +805,15 @@ func cleanArtifactPaths(paths []string) []string {
 		if trimmed == "" {
 			continue
 		}
+
 		if _, ok := seen[trimmed]; ok {
 			continue
 		}
+
 		seen[trimmed] = struct{}{}
 		out = append(out, trimmed)
 	}
+
 	return out
 }
 
@@ -758,6 +824,7 @@ func scanCRorLF(data []byte, atEOF bool) (advance int, token []byte, err error) 
 	if atEOF && len(data) == 0 {
 		return 0, nil, nil
 	}
+
 	// Search for newline or carriage return
 	for i := 0; i < len(data); i++ {
 		if data[i] == '\n' {
@@ -766,24 +833,30 @@ func scanCRorLF(data []byte, atEOF bool) (advance int, token []byte, err error) 
 			if i > 0 && data[i-1] == '\r' {
 				line = data[:i-1]
 			}
+
 			return i + 1, line, nil
 		}
+
 		if data[i] == '\r' {
 			// If CRLF, consume both; else just CR
 			if i+1 < len(data) && data[i+1] == '\n' {
 				return i + 2, data[:i], nil
 			}
+
 			return i + 1, data[:i], nil
 		}
 	}
+
 	// If at EOF, return the remaining data.
 	if atEOF {
 		// Drop a trailing CR, if any
 		if len(data) > 0 && data[len(data)-1] == '\r' {
 			return len(data), data[:len(data)-1], nil
 		}
+
 		return len(data), data, nil
 	}
+
 	// Request more data.
 	return 0, nil, nil
 }
@@ -793,8 +866,10 @@ func tailString(s string, n int) string {
 	if n <= 0 {
 		return ""
 	}
+
 	if len(s) <= n {
 		return strings.TrimSpace(s)
 	}
+
 	return strings.TrimSpace(s[len(s)-n:])
 }

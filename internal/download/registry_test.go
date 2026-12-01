@@ -13,12 +13,15 @@ func TestItemRegistry_Create(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create item: %v", err)
 	}
+
 	if item.ID != "test-id" {
 		t.Errorf("expected ID 'test-id', got %s", item.ID)
 	}
+
 	if item.URL != "http://example.com/video" {
 		t.Errorf("expected URL 'http://example.com/video', got %s", item.URL)
 	}
+
 	if item.State != StateQueued {
 		t.Errorf("expected state %s, got %s", StateQueued, item.State)
 	}
@@ -45,6 +48,7 @@ func TestItemRegistry_Get(t *testing.T) {
 	if item == nil {
 		t.Fatal("expected item, got nil")
 	}
+
 	if item.ID != "test-id" {
 		t.Errorf("expected ID 'test-id', got %s", item.ID)
 	}
@@ -75,6 +79,7 @@ func TestItemRegistry_Update(t *testing.T) {
 	if item.Progress != 75 {
 		t.Errorf("expected progress 75, got %f", item.Progress)
 	}
+
 	if item.State != StateDownloading {
 		t.Errorf("expected state %s, got %s", StateDownloading, item.State)
 	}
@@ -89,9 +94,11 @@ func TestItemRegistry_SetProgress(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to set progress: %v", err)
 	}
+
 	if prev != 0 {
 		t.Errorf("expected prev 0, got %f", prev)
 	}
+
 	if new != 50 {
 		t.Errorf("expected new 50, got %f", new)
 	}
@@ -101,9 +108,11 @@ func TestItemRegistry_SetProgress(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to set progress: %v", err)
 	}
+
 	if prev != 50 {
 		t.Errorf("expected prev 50, got %f", prev)
 	}
+
 	if new != 50 {
 		t.Errorf("expected new 50 (unchanged), got %f", new)
 	}
@@ -113,9 +122,11 @@ func TestItemRegistry_SetProgress(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to set progress: %v", err)
 	}
+
 	if prev != 50 {
 		t.Errorf("expected prev 50, got %f", prev)
 	}
+
 	if new != 80 {
 		t.Errorf("expected new 80, got %f", new)
 	}
@@ -146,6 +157,7 @@ func TestItemRegistry_Snapshot(t *testing.T) {
 	if len(items) != 1 {
 		t.Errorf("expected 1 item, got %d", len(items))
 	}
+
 	if items[0].ID != "id2" {
 		t.Errorf("expected ID 'id2', got %s", items[0].ID)
 	}
@@ -187,9 +199,11 @@ func TestItemRegistry_SetMeta(t *testing.T) {
 	if item.Title != "Video Title" {
 		t.Errorf("expected title 'Video Title', got %s", item.Title)
 	}
+
 	if item.Duration != 180 {
 		t.Errorf("expected duration 180, got %d", item.Duration)
 	}
+
 	if item.ThumbnailURL != "http://thumb.jpg" {
 		t.Errorf("expected thumbnail 'http://thumb.jpg', got %s", item.ThumbnailURL)
 	}
@@ -204,6 +218,7 @@ func TestItemRegistry_SetMeta(t *testing.T) {
 	if item.Title != "New Title" {
 		t.Errorf("expected title 'New Title', got %s", item.Title)
 	}
+
 	// Duration should remain unchanged
 	if item.Duration != 180 {
 		t.Errorf("expected duration 180 (unchanged), got %d", item.Duration)

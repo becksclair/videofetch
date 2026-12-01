@@ -52,6 +52,7 @@ func TestVideoMetadataPersistence(t *testing.T) {
 		if err != nil {
 			t.Fatalf("failed to open database: %v", err)
 		}
+
 		defer st.Close()
 
 		// Create download manager with store
@@ -73,6 +74,7 @@ func TestVideoMetadataPersistence(t *testing.T) {
 		if err != nil {
 			t.Fatalf("failed to submit download: %v", err)
 		}
+
 		defer resp.Body.Close()
 
 		if resp.StatusCode != http.StatusOK {
@@ -89,6 +91,7 @@ func TestVideoMetadataPersistence(t *testing.T) {
 		if !ok {
 			t.Fatalf("no database ID returned in response: %+v", response)
 		}
+
 		dbID := int64(dbIDFloat)
 
 		t.Logf("Successfully submitted download with db_id: %d", dbID)
@@ -134,6 +137,7 @@ func TestVideoMetadataPersistence(t *testing.T) {
 		if download.CreatedAt.IsZero() {
 			t.Fatalf("CreatedAt timestamp is zero")
 		}
+
 		if download.UpdatedAt.IsZero() {
 			t.Fatalf("UpdatedAt timestamp is zero")
 		}
@@ -153,6 +157,7 @@ func TestVideoMetadataPersistence(t *testing.T) {
 		if err != nil {
 			t.Fatalf("failed to reopen database: %v", err)
 		}
+
 		defer st.Close()
 
 		// Create new manager (simulating restart)
@@ -169,6 +174,7 @@ func TestVideoMetadataPersistence(t *testing.T) {
 		if err != nil {
 			t.Fatalf("failed to get downloads: %v", err)
 		}
+
 		defer resp.Body.Close()
 
 		if resp.StatusCode != http.StatusOK {
@@ -208,6 +214,7 @@ func TestVideoMetadataPersistence(t *testing.T) {
 		if err != nil {
 			t.Fatalf("failed to get dashboard: %v", err)
 		}
+
 		defer resp.Body.Close()
 
 		if resp.StatusCode != http.StatusOK {
@@ -232,6 +239,7 @@ func TestVideoMetadataPersistence(t *testing.T) {
 		if err != nil {
 			t.Fatalf("failed to open database: %v", err)
 		}
+
 		defer st.Close()
 
 		// Wait a bit to simulate time passing
@@ -273,10 +281,12 @@ func TestVideoMetadataPersistence(t *testing.T) {
 			if err != nil {
 				t.Fatalf("failed to filter by pending status: %v", err)
 			}
+
 			downloadingDownloads, err := st.ListDownloads(context.Background(), store.ListFilter{Status: "downloading"})
 			if err != nil {
 				t.Fatalf("failed to filter by downloading status: %v", err)
 			}
+
 			totalExpected += len(pendingDownloads) + len(downloadingDownloads)
 		}
 

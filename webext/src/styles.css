@@ -14,16 +14,8 @@
 
 body {
   font-family:
-    'IBM Plex Mono',
-    'JetBrains Mono',
-    'Cascadia Code',
-    'Fira Code',
-    ui-monospace,
-    SFMono-Regular,
-    Menlo,
-    Monaco,
-    Consolas,
-    monospace;
+    "IBM Plex Mono", "JetBrains Mono", "Cascadia Code", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco,
+    Consolas, monospace;
   color: var(--vf-text);
   background:
     radial-gradient(120% 120% at 100% 0%, #152135 0%, transparent 44%),

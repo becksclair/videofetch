@@ -111,6 +111,7 @@ func TestValidateURL(t *testing.T) {
 					t.Errorf("validateURL(%q) expected error containing %q, got nil", tt.url, tt.errorMsg)
 					return
 				}
+
 				if !containsString(err.Error(), tt.errorMsg) {
 					t.Errorf("validateURL(%q) expected error containing %q, got %q", tt.url, tt.errorMsg, err.Error())
 				}
@@ -223,15 +224,19 @@ func TestParseMediaInfoStream_LargeJSONExceeding1MB(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected large JSON payload to parse, got error: %v", err)
 	}
+
 	if info.Title != "Large YouTube Short" {
 		t.Fatalf("title=%q want %q", info.Title, "Large YouTube Short")
 	}
+
 	if info.DurationSec != 42 {
 		t.Fatalf("duration=%d want 42", info.DurationSec)
 	}
+
 	if info.ThumbnailURL != "https://i.ytimg.com/vi/abc/maxresdefault.jpg" {
 		t.Fatalf("thumbnail=%q want maxresdefault", info.ThumbnailURL)
 	}
+
 	if len(info.RawInfoJSON) < 2*1024*1024 {
 		t.Fatalf("expected RawInfoJSON to preserve full payload, got %d bytes", len(info.RawInfoJSON))
 	}
@@ -250,10 +255,12 @@ func repeatString(s string, count int) string {
 	if count <= 0 {
 		return ""
 	}
+
 	result := make([]byte, 0, len(s)*count)
 	for i := 0; i < count; i++ {
 		result = append(result, s...)
 	}
+
 	return string(result)
 }
 
@@ -261,6 +268,7 @@ func containsString(s, substr string) bool {
 	if len(substr) == 0 {
 		return true
 	}
+
 	if len(substr) > len(s) {
 		return false
 	}
@@ -273,10 +281,12 @@ func containsString(s, substr string) bool {
 				break
 			}
 		}
+
 		if found {
 			return true
 		}
 	}
+
 	return false
 }
 
@@ -286,6 +296,7 @@ func TestParseMediaInfoStream_PlaylistEntryNotCachedForReuse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("single: %v", err)
 	}
+
 	if string(info.RawInfoJSON) != single {
 		t.Fatalf("single video RawInfoJSON=%q want %q", info.RawInfoJSON, single)
 	}
@@ -295,9 +306,11 @@ func TestParseMediaInfoStream_PlaylistEntryNotCachedForReuse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("playlist entry: %v", err)
 	}
+
 	if info.Title != "First" {
 		t.Fatalf("title=%q want First", info.Title)
 	}
+
 	if len(info.RawInfoJSON) != 0 {
 		t.Fatalf("playlist entry must not be cached for --load-info-json, got %q", info.RawInfoJSON)
 	}

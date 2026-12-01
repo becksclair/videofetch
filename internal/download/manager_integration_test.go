@@ -17,6 +17,7 @@ func TestManagerWithComponents(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to enqueue item: %v", err)
 	}
+
 	if id1 == "" {
 		t.Error("expected non-empty ID")
 	}
@@ -37,6 +38,7 @@ func TestManagerWithComponents(t *testing.T) {
 	if len(items) != 1 {
 		t.Errorf("expected 1 item, got %d", len(items))
 	}
+
 	if items[0].ID != id1 {
 		t.Errorf("expected ID %s, got %s", id1, items[0].ID)
 	}
@@ -54,6 +56,7 @@ func TestManagerWithComponents(t *testing.T) {
 	if item.Title != "Test Video" {
 		t.Errorf("expected title 'Test Video', got %s", item.Title)
 	}
+
 	if item.Duration != 120 {
 		t.Errorf("expected duration 120, got %d", item.Duration)
 	}
@@ -153,6 +156,7 @@ func TestManagerConcurrentOperations(t *testing.T) {
 				m.Enqueue("http://example.com/video")
 				time.Sleep(time.Millisecond)
 			}
+
 			done <- true
 		}(i)
 	}
@@ -165,6 +169,7 @@ func TestManagerConcurrentOperations(t *testing.T) {
 				_ = len(items)
 				time.Sleep(time.Millisecond)
 			}
+
 			done <- true
 		}()
 	}

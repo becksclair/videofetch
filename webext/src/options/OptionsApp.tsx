@@ -10,6 +10,7 @@ async function ensureServerPermission(baseUrl: string): Promise<void> {
   if (!permissions) {
     return;
   }
+
   const granted = await permissions.request({ origins });
   if (!granted) {
     throw new Error('server_origin_permission_denied');
@@ -38,6 +39,7 @@ export function OptionsApp() {
     if (!normalized) {
       return;
     }
+
     void ext.tabs.create({ url: normalized });
   };
 
@@ -69,6 +71,7 @@ export function OptionsApp() {
         setStatus('Sign-in required (Cloudflare Access). Open the server URL to authenticate, then test again.');
         return;
       }
+
       setStatus(`Health check failed: ${String(error)}`);
     }
   };
@@ -78,8 +81,11 @@ export function OptionsApp() {
       <section className="vf-card rounded-md p-5">
         <h1 className="mb-4 text-[14px] font-bold tracking-[0.16em] text-emerald-200">VIDEOFETCH EXTENSION SETTINGS</h1>
 
-        <label className="mb-2 block text-[11px] uppercase tracking-[0.12em] text-slate-300">VideoFetch Base URL</label>
+        <label htmlFor="server-base-url" className="mb-2 block text-[11px] uppercase tracking-[0.12em] text-slate-300">
+          VideoFetch Base URL
+        </label>
         <input
+          id="server-base-url"
           className="mb-4 w-full rounded border border-slate-600 bg-black/45 px-3 py-2 outline-none focus:border-emerald-400"
           value={serverBaseUrl}
           onChange={(event) => {
@@ -118,6 +124,7 @@ export function OptionsApp() {
         {status ? (
           <div className="mt-4 rounded border border-slate-700 bg-black/45 px-3 py-2 text-[11px] text-slate-200">
             <div>{status}</div>
+
             {needsAuth ? (
               <button
                 className="mt-2 rounded border border-amber-300/45 bg-amber-400/15 px-2.5 py-1 text-[10px] font-semibold tracking-[0.08em] text-amber-100 hover:bg-amber-400/25"

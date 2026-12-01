@@ -3,7 +3,12 @@ import { createRoot } from 'react-dom/client';
 import '@/styles.css';
 import { SidepanelApp } from './SidepanelApp';
 
-createRoot(document.getElementById('root')!).render(
+const rootElement = document.getElementById('root');
+if (!rootElement) {
+  throw new Error('missing_root_element');
+}
+
+createRoot(rootElement).render(
   <StrictMode>
     <SidepanelApp />
   </StrictMode>

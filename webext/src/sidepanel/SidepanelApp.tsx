@@ -1,4 +1,4 @@
-import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   clearHistory,
   controlAction,
@@ -94,6 +94,7 @@ function queueCandidateURL(url: string | undefined): string {
   if (!url) {
     return '';
   }
+
   return /^https?:\/\//i.test(url) ? url : '';
 }
 
@@ -112,6 +113,7 @@ function mergeRows(...groups: DownloadRow[][]): DownloadRow[] {
       byID.set(row.id, row);
     }
   }
+
   return sortRows(Array.from(byID.values()));
 }
 
@@ -120,9 +122,11 @@ function applyRowsUpserts(current: DownloadRow[], upserts: DownloadRow[]): Downl
   for (const row of current) {
     byID.set(row.id, row);
   }
+
   for (const row of upserts) {
     byID.set(row.id, row);
   }
+
   return sortRows(Array.from(byID.values()));
 }
 
@@ -155,11 +159,13 @@ export function SidepanelApp() {
   const enterAuthRequiredRef = useRef<(() => void) | null>(null);
 
   const activeRows = useMemo(
-    () => downloads.filter((row) => row.status === 'pending' || row.status === 'downloading' || row.status === 'paused'),
+    () =>
+      downloads.filter((row) => row.status === 'pending' || row.status === 'downloading' || row.status === 'paused'),
     [downloads]
   );
   const historyRows = useMemo(
-    () => downloads.filter((row) => row.status !== 'pending' && row.status !== 'downloading' && row.status !== 'paused'),
+    () =>
+      downloads.filter((row) => row.status !== 'pending' && row.status !== 'downloading' && row.status !== 'paused'),
     [downloads]
   );
 
@@ -174,11 +180,13 @@ export function SidepanelApp() {
       if (requestID !== enqueueSyncSeq.current) {
         return;
       }
+
       setEnqueueUrl(queueCandidateURL(tab?.url));
     } catch {
       if (requestID !== enqueueSyncSeq.current) {
         return;
       }
+
       setEnqueueUrl('');
     }
   }, []);
@@ -198,6 +206,7 @@ export function SidepanelApp() {
               setRailMessage('Server access permission is required. Open settings and save the VideoFetch Base URL.');
               return;
             }
+
             setSettings(loaded);
             setRailTone('warn');
             setRailMessage('VideoFetch link ready. Connecting realtime stream...');
@@ -220,6 +229,7 @@ export function SidepanelApp() {
       for (const timerID of Object.values(copyResetTimers.current)) {
         window.clearTimeout(timerID);
       }
+
       copyResetTimers.current = {};
       if (reconnectTimer.current) window.clearInterval(reconnectTimer.current);
       if (pollTimer.current) window.clearInterval(pollTimer.current);
@@ -232,6 +242,7 @@ export function SidepanelApp() {
       if (!active) {
         return;
       }
+
       void syncEnqueueFromActiveTab();
     };
 
@@ -243,6 +254,7 @@ export function SidepanelApp() {
       if (!tab.active || !changeInfo.url) {
         return;
       }
+
       runSync();
     };
 
@@ -250,6 +262,7 @@ export function SidepanelApp() {
       if (windowID === ext.windows.WINDOW_ID_NONE) {
         return;
       }
+
       runSync();
     };
 
@@ -291,10 +304,12 @@ export function SidepanelApp() {
       if (payload?.type !== 'videofetch.enqueued') {
         return;
       }
+
       if (payload.source === 'command') {
         setRailTone('ok');
         setRailMessage('Keyboard enqueue accepted for current tab URL.');
       }
+
       resumeConnectionIfAuthLatched();
     };
 
@@ -318,6 +333,7 @@ export function SidepanelApp() {
       if (changeInfo.status !== 'complete' || !tab.url) {
         return;
       }
+
       try {
         if (new URL(tab.url).origin === serverOrigin) {
           retryConnection();
@@ -334,6 +350,7 @@ export function SidepanelApp() {
   }, [needsAuth, settings, retryConnection]);
 
   useEffect(() => {
+    void retryNonce;
     if (!settings) return;
 
     let closed = false;
@@ -362,6 +379,7 @@ export function SidepanelApp() {
       if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) {
         socket.close();
       }
+
       setMode('poll');
       needsAuthRef.current = true;
       setNeedsAuth(true);
@@ -392,6 +410,7 @@ export function SidepanelApp() {
           enterAuthRequired();
           return;
         }
+
         if (requestID !== httpRefreshSeq.current) return;
         setRailTone('err');
         setRailMessage(`Polling failed: ${String(error)}`);
@@ -410,6 +429,7 @@ export function SidepanelApp() {
       if (!httpRefreshInFlight) {
         void refreshViaHttp();
       }
+
       if (!pollTimer.current) {
         pollTimer.current = window.setInterval(() => {
           if (!httpRefreshInFlight) {
@@ -417,6 +437,7 @@ export function SidepanelApp() {
           }
         }, 1000);
       }
+
       if (!reconnectTimer.current) {
         reconnectTimer.current = window.setInterval(() => {
           if (!socket || socket.readyState === WebSocket.CLOSED) {
@@ -454,6 +475,7 @@ export function SidepanelApp() {
           void refreshViaHttp(PAGE_SIZE, true);
           return;
         }
+
         if (parsed.type === 'diff') {
           if (parsed.upserts.length > 0) {
             const seq = wsUpsertSeq.current + 1;
@@ -461,8 +483,10 @@ export function SidepanelApp() {
             for (const row of parsed.upserts) {
               wsUpsertsByID.current.set(row.id, { row, seq });
             }
+
             setDownloads((current) => applyRowsUpserts(current, parsed.upserts));
           }
+
           if (parsed.deletes.length > 0) {
             void refreshViaHttp();
           }
@@ -487,9 +511,11 @@ export function SidepanelApp() {
       if (enterAuthRequiredRef.current === enterAuthRequired) {
         enterAuthRequiredRef.current = null;
       }
+
       if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) {
         socket.close();
       }
+
       stopReconnect();
       stopPolling();
     };
@@ -503,6 +529,7 @@ export function SidepanelApp() {
       } else {
         next[id] = action;
       }
+
       return next;
     });
   };
@@ -511,6 +538,7 @@ export function SidepanelApp() {
     if (!isAuthRequiredError(error)) {
       return false;
     }
+
     if (enterAuthRequiredRef.current) {
       enterAuthRequiredRef.current();
     } else {
@@ -519,6 +547,7 @@ export function SidepanelApp() {
       setRailTone('warn');
       setRailMessage('Sign-in required for VideoFetch. Open sign-in to refresh your Cloudflare Access session.');
     }
+
     return true;
   };
 
@@ -533,6 +562,7 @@ export function SidepanelApp() {
       } else {
         await controlAction(settings.serverBaseUrl, action, row.id);
       }
+
       setRailTone('ok');
       setRailMessage(`${action.toUpperCase()} accepted for #${row.id}.`);
       resumeConnectionIfAuthLatched();
@@ -542,7 +572,9 @@ export function SidepanelApp() {
       } catch (refreshError) {
         if (!handleActionAuthError(refreshError)) {
           setRailTone('warn');
-          setRailMessage(`${action.toUpperCase()} accepted for #${row.id}, but refresh failed: ${String(refreshError)}`);
+          setRailMessage(
+            `${action.toUpperCase()} accepted for #${row.id}, but refresh failed: ${String(refreshError)}`
+          );
         }
       }
     } catch (error) {
@@ -560,12 +592,14 @@ export function SidepanelApp() {
       if (!navigator.clipboard?.writeText) {
         throw new Error('clipboard_unavailable');
       }
+
       await navigator.clipboard.writeText(row.url);
       setCopiedByID((current) => ({ ...current, [row.id]: true }));
       const existingTimer = copyResetTimers.current[row.id];
       if (existingTimer) {
         window.clearTimeout(existingTimer);
       }
+
       copyResetTimers.current[row.id] = window.setTimeout(() => {
         setCopiedByID((current) => {
           const next = { ...current };
@@ -609,6 +643,7 @@ export function SidepanelApp() {
       setRailMessage('No recent history rows to clear.');
       return;
     }
+
     setShowClearHistoryConfirm(false);
     setClearHistoryBusy(true);
     try {
@@ -622,7 +657,9 @@ export function SidepanelApp() {
       } catch (refreshError) {
         if (!handleActionAuthError(refreshError)) {
           setRailTone('warn');
-          setRailMessage(`Cleared ${cleared} recent history ${cleared === 1 ? 'row' : 'rows'}, but refresh failed: ${String(refreshError)}`);
+          setRailMessage(
+            `Cleared ${cleared} recent history ${cleared === 1 ? 'row' : 'rows'}, but refresh failed: ${String(refreshError)}`
+          );
         }
       }
     } catch (error) {
@@ -642,6 +679,7 @@ export function SidepanelApp() {
       setRailMessage('No recent history rows to clear.');
       return;
     }
+
     setShowClearHistoryConfirm(true);
   };
 
@@ -649,24 +687,20 @@ export function SidepanelApp() {
     if (clearHistoryBusy) {
       return;
     }
+
     setShowClearHistoryConfirm(false);
   }, [clearHistoryBusy]);
-
-  const handleClearHistoryBackdropClick = (event: MouseEvent<HTMLDivElement>) => {
-    if (event.target !== event.currentTarget) {
-      return;
-    }
-    dismissClearHistoryConfirm();
-  };
 
   useEffect(() => {
     if (!showClearHistoryConfirm) {
       return;
     }
+
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') {
         return;
       }
+
       dismissClearHistoryConfirm();
     };
     window.addEventListener('keydown', onKeyDown);
@@ -688,10 +722,14 @@ export function SidepanelApp() {
         setRailTone('warn');
         setRailMessage('No additional history rows returned.');
       }
+
       setHistoryOffset((current) => current + PAGE_SIZE);
       setDownloads((current) => {
         const byId = new Map<number, DownloadRow>();
-        [...current, ...more].forEach((row) => byId.set(row.id, row));
+        for (const row of [...current, ...more]) {
+          byId.set(row.id, row);
+        }
+
         return sortRows(Array.from(byId.values()));
       });
       resumeConnectionIfAuthLatched();
@@ -711,13 +749,17 @@ export function SidepanelApp() {
         <div className="vf-sheen rounded-md p-3">
           <div className="mb-2 flex items-center justify-between gap-3">
             <h1 className="text-[11px] font-bold tracking-[0.22em] text-emerald-200">VIDEOFETCH CONTROL RAIL</h1>
+
             <div className="rounded border border-emerald-400/40 bg-black/40 px-2 py-1 text-[10px] tracking-[0.18em] text-emerald-100">
               {needsAuth ? 'AUTH REQUIRED' : mode === 'ws' ? 'REALTIME WS' : 'DEGRADED POLL'}
             </div>
           </div>
 
-          <div className={`mb-3 rounded bg-black/35 px-3 py-2 text-[11px] ${railTone === 'ok' ? 'vf-rail-ok' : railTone === 'warn' ? 'vf-rail-warn' : 'vf-rail-err'}`}>
+          <div
+            className={`mb-3 rounded bg-black/35 px-3 py-2 text-[11px] ${railTone === 'ok' ? 'vf-rail-ok' : railTone === 'warn' ? 'vf-rail-warn' : 'vf-rail-err'}`}
+          >
             <div>{railMessage}</div>
+
             {needsServerPermission ? (
               <button
                 className="mt-2 rounded border border-amber-300/45 bg-amber-400/15 px-2 py-1 text-[10px] font-semibold tracking-[0.08em] text-amber-100 hover:bg-amber-400/25"
@@ -727,6 +769,7 @@ export function SidepanelApp() {
                 OPEN SETTINGS
               </button>
             ) : null}
+
             {needsAuth && settings ? (
               <div className="mt-2 flex gap-2">
                 <button
@@ -775,7 +818,14 @@ export function SidepanelApp() {
         </div>
       </section>
 
-      <DownloadSection title="ACTIVE" rows={activeRows} busyMap={actionBusy} copiedByID={copiedByID} onAction={runAction} onCopyUrl={copyRowURL} />
+      <DownloadSection
+        title="ACTIVE"
+        rows={activeRows}
+        busyMap={actionBusy}
+        copiedByID={copiedByID}
+        onAction={runAction}
+        onCopyUrl={copyRowURL}
+      />
       <DownloadSection
         title="RECENT HISTORY"
         rows={historyRows}
@@ -804,11 +854,27 @@ export function SidepanelApp() {
       </div>
 
       {showClearHistoryConfirm ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3" onClick={handleClearHistoryBackdropClick}>
-          <div className="w-full max-w-[360px] rounded border border-slate-600 bg-slate-900 p-3 shadow-xl" role="dialog" aria-modal="true" aria-labelledby="clear-history-title">
-            <h3 id="clear-history-title" className="text-[12px] font-semibold uppercase tracking-[0.16em] text-rose-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3">
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="Close clear history dialog"
+            className="fixed inset-0 bg-black/75"
+            onClick={dismissClearHistoryConfirm}
+          />
+          <div
+            className="relative z-10 w-full max-w-[360px] rounded border border-slate-600 bg-slate-900 p-3 shadow-xl"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="clear-history-title"
+          >
+            <h3
+              id="clear-history-title"
+              className="text-[12px] font-semibold uppercase tracking-[0.16em] text-rose-200"
+            >
               Clear recent history?
             </h3>
+
             <p className="mt-2 text-[11px] text-slate-200">
               This removes completed, errored, and canceled rows from recent history. Downloaded files are kept.
             </p>
@@ -864,8 +930,12 @@ function DownloadSection({
     <section className="mt-3 vf-card rounded-md p-3">
       <header className="mb-2 flex items-center justify-between">
         <h2 className="text-[10px] uppercase tracking-[0.2em] text-slate-300">{title}</h2>
+
         <div className="flex items-center gap-1">
-          <span className="rounded border border-slate-600 bg-black/40 px-2 py-0.5 text-[10px] text-slate-300">{rows.length}</span>
+          <span className="rounded border border-slate-600 bg-black/40 px-2 py-0.5 text-[10px] text-slate-300">
+            {rows.length}
+          </span>
+
           {headerAction ? (
             <button
               onClick={headerAction.onClick}
@@ -880,7 +950,9 @@ function DownloadSection({
       </header>
 
       {rows.length === 0 ? (
-        <div className="rounded border border-dashed border-slate-700 bg-black/35 px-3 py-4 text-[11px] text-slate-400">No rows.</div>
+        <div className="rounded border border-dashed border-slate-700 bg-black/35 px-3 py-4 text-[11px] text-slate-400">
+          No rows.
+        </div>
       ) : (
         <ul className="space-y-2">
           {rows.map((row) => {
@@ -892,7 +964,9 @@ function DownloadSection({
               <li key={row.id} className="rounded border border-slate-700 bg-black/40 p-2">
                 <div className="mb-1 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1">
-                    <span className={`rounded px-2 py-0.5 text-[10px] font-semibold tracking-[0.12em] ${statusBadgeClass[row.status]}`}>
+                    <span
+                      className={`rounded px-2 py-0.5 text-[10px] font-semibold tracking-[0.12em] ${statusBadgeClass[row.status]}`}
+                    >
                       {statusLabel(row.status)}
                     </span>
                     <button
@@ -920,7 +994,10 @@ function DownloadSection({
                 <div className="mt-1 text-[10px] text-slate-400">{formatPercent(row.progress)}</div>
 
                 {row.error_message ? (
-                  <div className="mt-1 rounded border border-rose-400/30 bg-rose-400/10 px-2 py-1 text-[10px] text-rose-100" title={row.error_message}>
+                  <div
+                    className="mt-1 rounded border border-rose-400/30 bg-rose-400/10 px-2 py-1 text-[10px] text-rose-100"
+                    title={row.error_message}
+                  >
                     {row.error_message.length > 140 ? `${row.error_message.slice(0, 140)}…` : row.error_message}
                   </div>
                 ) : null}
@@ -939,6 +1016,7 @@ function DownloadSection({
                       </button>
                     ))}
                   </div>
+
                   {secondaryControls.length > 0 ? (
                     <div className="ml-auto flex flex-wrap justify-end gap-1">
                       {secondaryControls.map((control) => (

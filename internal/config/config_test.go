@@ -14,18 +14,23 @@ func TestNew(t *testing.T) {
 	if cfg.Host != "0.0.0.0" {
 		t.Errorf("expected default Host = 0.0.0.0, got %s", cfg.Host)
 	}
+
 	if cfg.Port != 8080 {
 		t.Errorf("expected default Port = 8080, got %d", cfg.Port)
 	}
+
 	if cfg.Workers != 4 {
 		t.Errorf("expected default Workers = 4, got %d", cfg.Workers)
 	}
+
 	if cfg.QueueCap != 128 {
 		t.Errorf("expected default QueueCap = 128, got %d", cfg.QueueCap)
 	}
+
 	if cfg.LogLevel != "info" {
 		t.Errorf("expected default LogLevel = info, got %s", cfg.LogLevel)
 	}
+
 	if cfg.UnsafeLogPayloads {
 		t.Errorf("expected default UnsafeLogPayloads = false, got true")
 	}
@@ -109,14 +114,17 @@ func TestValidate(t *testing.T) {
 				if err != nil {
 					t.Errorf("Validate() unexpected error = %v", err)
 				}
+
 				// Check that address was computed
 				if tt.cfg.Addr == "" {
 					t.Errorf("Validate() should compute Addr")
 				}
+
 				// Check auto-fixes
 				if tt.cfg.Workers < 1 {
 					t.Errorf("Validate() should auto-fix Workers to at least 1, got %d", tt.cfg.Workers)
 				}
+
 				if tt.cfg.QueueCap < 1 {
 					t.Errorf("Validate() should auto-fix QueueCap to at least 1, got %d", tt.cfg.QueueCap)
 				}
@@ -166,12 +174,15 @@ func TestResolveOutputDir(t *testing.T) {
 				t.Errorf("ResolveOutputDir() error = %v", err)
 				return
 			}
+
 			if cfg.AbsOutputDir == "" {
 				t.Errorf("ResolveOutputDir() didn't set AbsOutputDir")
 			}
+
 			if !strings.Contains(cfg.AbsOutputDir, tt.wantPath) {
 				t.Errorf("ResolveOutputDir() = %v, want to contain %v", cfg.AbsOutputDir, tt.wantPath)
 			}
+
 			// Should be an absolute path
 			if !filepath.IsAbs(cfg.AbsOutputDir) {
 				t.Errorf("ResolveOutputDir() = %v, want absolute path", cfg.AbsOutputDir)
@@ -198,6 +209,7 @@ func TestResolveDBPath(t *testing.T) {
 				if runtime.GOOS == "windows" {
 					return filepath.Join("videofetch", "videofetch.db")
 				}
+
 				return filepath.Join(".cache", "videofetch", "videofetch.db")
 			}(),
 		},
@@ -226,12 +238,15 @@ func TestResolveDBPath(t *testing.T) {
 				t.Errorf("ResolveDBPath() error = %v", err)
 				return
 			}
+
 			if cfg.AbsDBPath == "" {
 				t.Errorf("ResolveDBPath() didn't set AbsDBPath")
 			}
+
 			if !strings.Contains(cfg.AbsDBPath, tt.wantPath) {
 				t.Errorf("ResolveDBPath() = %v, want to contain %v", cfg.AbsDBPath, tt.wantPath)
 			}
+
 			// Should be an absolute path
 			if !filepath.IsAbs(cfg.AbsDBPath) {
 				t.Errorf("ResolveDBPath() = %v, want absolute path", cfg.AbsDBPath)
@@ -283,12 +298,15 @@ func TestString(t *testing.T) {
 	if !strings.Contains(str, "localhost:8080") {
 		t.Errorf("String() missing addr")
 	}
+
 	if !strings.Contains(str, "Workers: 4") {
 		t.Errorf("String() missing workers")
 	}
+
 	if !strings.Contains(str, "LogLevel: info") {
 		t.Errorf("String() missing log level")
 	}
+
 	if !strings.Contains(str, "UnsafeLogPayloads: true") {
 		t.Errorf("String() missing unsafe payload logging flag")
 	}
@@ -311,12 +329,15 @@ func TestSummary(t *testing.T) {
 	if summary["addr"] != "localhost:8080" {
 		t.Errorf("Summary() addr = %v, want localhost:8080", summary["addr"])
 	}
+
 	if summary["workers"] != 4 {
 		t.Errorf("Summary() workers = %v, want 4", summary["workers"])
 	}
+
 	if summary["log_level"] != "info" {
 		t.Errorf("Summary() log_level = %v, want info", summary["log_level"])
 	}
+
 	if summary["unsafe_log_payloads"] != true {
 		t.Errorf("Summary() unsafe_log_payloads = %v, want true", summary["unsafe_log_payloads"])
 	}

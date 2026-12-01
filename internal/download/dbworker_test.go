@@ -60,6 +60,7 @@ func (m *mockStore) GetIncompleteDownloads(ctx context.Context, limit int) ([]in
 	for i, d := range m.incompleteDownloads {
 		result[i] = &d
 	}
+
 	return result, nil
 }
 
@@ -126,9 +127,11 @@ func TestRetryIncompleteDownloads_WithIncompleteDownloads(t *testing.T) {
 		if call.id != expectedID {
 			t.Errorf("update %d: expected ID %d, got %d", i, expectedID, call.id)
 		}
+
 		if call.status != "pending" {
 			t.Errorf("update %d: expected status 'pending', got %s", i, call.status)
 		}
+
 		if call.errMsg != "" {
 			t.Errorf("update %d: expected empty error message, got %s", i, call.errMsg)
 		}

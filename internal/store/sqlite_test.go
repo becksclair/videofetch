@@ -19,6 +19,7 @@ func TestOpen(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Open() failed: %v", err)
 	}
+
 	defer store.Close()
 
 	// Verify database file exists
@@ -35,6 +36,7 @@ func TestOpen_CreatesUpdatedAtIndex(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PRAGMA index_list failed: %v", err)
 	}
+
 	defer rows.Close()
 
 	for rows.Next() {
@@ -48,13 +50,16 @@ func TestOpen_CreatesUpdatedAtIndex(t *testing.T) {
 		if err := rows.Scan(&seq, &name, &unique, &origin, &partial); err != nil {
 			t.Fatalf("scan index row failed: %v", err)
 		}
+
 		if name == "idx_downloads_updated_at" {
 			return
 		}
 	}
+
 	if err := rows.Err(); err != nil {
 		t.Fatalf("iterate index rows failed: %v", err)
 	}
+
 	t.Fatalf("expected idx_downloads_updated_at to exist")
 }
 
@@ -82,6 +87,7 @@ func TestCreateDownload_EmptyURL(t *testing.T) {
 	if err == nil {
 		t.Error("Expected error for empty URL")
 	}
+
 	if !errors.Is(err, ErrEmptyURL) {
 		t.Errorf("Expected ErrEmptyURL error, got: %v", err)
 	}
@@ -145,6 +151,7 @@ func TestUpdateStatus(t *testing.T) {
 	if downloads[0].Status != "downloading" {
 		t.Errorf("Expected status 'downloading', got %s", downloads[0].Status)
 	}
+
 	if downloads[0].ErrorMessage != "" {
 		t.Errorf("expected empty error_message after non-error status, got %q", downloads[0].ErrorMessage)
 	}
@@ -168,9 +175,11 @@ func TestUpdateStatus_DownloadingDoesNotDowngradeCompleted(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetDownloadByID() failed: %v", err)
 	}
+
 	if !found {
 		t.Fatalf("expected row to exist")
 	}
+
 	if row.Status != "completed" {
 		t.Fatalf("expected status to remain completed, got %q", row.Status)
 	}
@@ -194,9 +203,11 @@ func TestUpdateStatus_DownloadingDoesNotDowngradeCanceled(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetDownloadByID() failed: %v", err)
 	}
+
 	if !found {
 		t.Fatalf("expected row to exist")
 	}
+
 	if row.Status != "canceled" {
 		t.Fatalf("expected status to remain canceled, got %q", row.Status)
 	}
@@ -221,12 +232,15 @@ func TestUpdateStatus_PersistErrorAndClear(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetDownloadByID() failed: %v", err)
 	}
+
 	if !found {
 		t.Fatalf("expected download to exist")
 	}
+
 	if d.Status != "error" {
 		t.Fatalf("expected status=error, got %s", d.Status)
 	}
+
 	if d.ErrorMessage == "" {
 		t.Fatalf("expected persisted error message")
 	}
@@ -240,12 +254,15 @@ func TestUpdateStatus_PersistErrorAndClear(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetDownloadByID() after clear failed: %v", err)
 	}
+
 	if !found {
 		t.Fatalf("expected download to exist after status update")
 	}
+
 	if d.Status != "completed" {
 		t.Fatalf("expected status=completed, got %s", d.Status)
 	}
+
 	if d.ErrorMessage != "" {
 		t.Fatalf("expected error_message to clear on non-error status, got %q", d.ErrorMessage)
 	}
@@ -260,9 +277,11 @@ func TestGetDownloadByID(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateDownload() failed: %v", err)
 	}
+
 	if err := store.UpdateFilename(ctx, id, "video.mp4"); err != nil {
 		t.Fatalf("UpdateFilename() failed: %v", err)
 	}
+
 	if err := store.UpdateStatus(ctx, id, "error", "download command failed"); err != nil {
 		t.Fatalf("UpdateStatus(error) failed: %v", err)
 	}
@@ -271,15 +290,19 @@ func TestGetDownloadByID(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetDownloadByID(found) failed: %v", err)
 	}
+
 	if !found {
 		t.Fatalf("expected found=true")
 	}
+
 	if got.ID != id {
 		t.Fatalf("expected ID=%d got %d", id, got.ID)
 	}
+
 	if got.Filename != "video.mp4" {
 		t.Fatalf("expected filename video.mp4 got %q", got.Filename)
 	}
+
 	if got.ErrorMessage != "download command failed" {
 		t.Fatalf("expected error_message to round-trip, got %q", got.ErrorMessage)
 	}
@@ -288,6 +311,7 @@ func TestGetDownloadByID(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetDownloadByID(not found) failed: %v", err)
 	}
+
 	if found {
 		t.Fatalf("expected found=false for missing row")
 	}
@@ -301,6 +325,7 @@ func TestOpen_MigratesLegacySchemaWithErrorMessage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sql.Open() failed: %v", err)
 	}
+
 	_, err = db.Exec(`
 CREATE TABLE IF NOT EXISTS downloads (
 	id INTEGER PRIMARY KEY,
@@ -317,18 +342,21 @@ CREATE TABLE IF NOT EXISTS downloads (
 	if err != nil {
 		t.Fatalf("creating legacy schema failed: %v", err)
 	}
+
 	_ = db.Close()
 
 	store, err := Open(dbPath)
 	if err != nil {
 		t.Fatalf("Open(legacy DB) failed: %v", err)
 	}
+
 	defer store.Close()
 
 	hasErrorColumn, err := hasColumn(store.db, "downloads", "error_message")
 	if err != nil {
 		t.Fatalf("hasColumn() failed: %v", err)
 	}
+
 	if !hasErrorColumn {
 		t.Fatalf("expected migration to add error_message column")
 	}
@@ -337,6 +365,7 @@ CREATE TABLE IF NOT EXISTS downloads (
 	if err != nil {
 		t.Fatalf("hasColumn() failed: %v", err)
 	}
+
 	if !hasArtifactsColumn {
 		t.Fatalf("expected migration to add artifact_paths column")
 	}
@@ -365,12 +394,15 @@ func TestUpdateArtifacts_RoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetDownloadByID() failed: %v", err)
 	}
+
 	if !found {
 		t.Fatalf("expected found=true")
 	}
+
 	if len(row.ArtifactPaths) != 2 {
 		t.Fatalf("expected deduped artifact paths length 2, got %d (%v)", len(row.ArtifactPaths), row.ArtifactPaths)
 	}
+
 	if row.ArtifactPaths[0] != "/tmp/out/a.part" || row.ArtifactPaths[1] != "/tmp/out/b.part" {
 		t.Fatalf("unexpected artifact paths: %v", row.ArtifactPaths)
 	}
@@ -390,6 +422,7 @@ func TestTryClaimPending(t *testing.T) {
 	if err != nil {
 		t.Fatalf("TryClaimPending() failed: %v", err)
 	}
+
 	if !claimed {
 		t.Fatalf("expected initial claim to succeed")
 	}
@@ -398,6 +431,7 @@ func TestTryClaimPending(t *testing.T) {
 	if err != nil {
 		t.Fatalf("TryClaimPending() second call failed: %v", err)
 	}
+
 	if claimedAgain {
 		t.Fatalf("expected second claim to fail for non-pending row")
 	}
@@ -406,9 +440,11 @@ func TestTryClaimPending(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListDownloads() failed: %v", err)
 	}
+
 	if len(downloads) != 1 {
 		t.Fatalf("expected 1 row, got %d", len(downloads))
 	}
+
 	if downloads[0].Status != "downloading" {
 		t.Fatalf("expected status downloading after claim, got %s", downloads[0].Status)
 	}
@@ -423,6 +459,7 @@ func TestTryCancel(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateDownload(pending) failed: %v", err)
 	}
+
 	completedID, err := store.CreateDownload(ctx, "https://example.com/completed-cancel", "Completed", 0, "", "completed", 100)
 	if err != nil {
 		t.Fatalf("CreateDownload(completed) failed: %v", err)
@@ -432,6 +469,7 @@ func TestTryCancel(t *testing.T) {
 	if err != nil {
 		t.Fatalf("TryCancel(pending) failed: %v", err)
 	}
+
 	if !canceled {
 		t.Fatalf("expected pending download to be canceled")
 	}
@@ -440,6 +478,7 @@ func TestTryCancel(t *testing.T) {
 	if err != nil || !found {
 		t.Fatalf("GetDownloadByID(pending) failed: found=%v err=%v", found, err)
 	}
+
 	if pendingRow.Status != "canceled" {
 		t.Fatalf("expected pending row to be canceled, got %q", pendingRow.Status)
 	}
@@ -448,6 +487,7 @@ func TestTryCancel(t *testing.T) {
 	if err != nil {
 		t.Fatalf("TryCancel(completed) failed: %v", err)
 	}
+
 	if canceled {
 		t.Fatalf("did not expect completed download to be canceled")
 	}
@@ -456,6 +496,7 @@ func TestTryCancel(t *testing.T) {
 	if err != nil || !found {
 		t.Fatalf("GetDownloadByID(completed) failed: found=%v err=%v", found, err)
 	}
+
 	if completedRow.Status != "completed" {
 		t.Fatalf("expected completed row to remain completed, got %q", completedRow.Status)
 	}
@@ -470,6 +511,7 @@ func TestTryCancelNotDownloading(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateDownload(pending) failed: %v", err)
 	}
+
 	downloadingID, err := store.CreateDownload(ctx, "https://example.com/downloading-cancel-safe", "Downloading", 0, "", "downloading", 42)
 	if err != nil {
 		t.Fatalf("CreateDownload(downloading) failed: %v", err)
@@ -479,13 +521,16 @@ func TestTryCancelNotDownloading(t *testing.T) {
 	if err != nil {
 		t.Fatalf("TryCancelNotDownloading(pending) failed: %v", err)
 	}
+
 	if !canceled {
 		t.Fatalf("expected pending row to be canceled")
 	}
+
 	canceled, err = store.TryCancelNotDownloading(ctx, downloadingID)
 	if err != nil {
 		t.Fatalf("TryCancelNotDownloading(downloading) failed: %v", err)
 	}
+
 	if canceled {
 		t.Fatalf("did not expect downloading row to be canceled")
 	}
@@ -500,6 +545,7 @@ func TestTryMarkPendingFromDownloading(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateDownload(downloading) failed: %v", err)
 	}
+
 	completedID, err := store.CreateDownload(ctx, "https://example.com/completed-resume", "Completed", 0, "", "completed", 100)
 	if err != nil {
 		t.Fatalf("CreateDownload(completed) failed: %v", err)
@@ -509,13 +555,16 @@ func TestTryMarkPendingFromDownloading(t *testing.T) {
 	if err != nil {
 		t.Fatalf("TryMarkPendingFromDownloading(downloading) failed: %v", err)
 	}
+
 	if !moved {
 		t.Fatalf("expected downloading row to move to pending")
 	}
+
 	row, found, err := store.GetDownloadByID(ctx, downloadingID)
 	if err != nil || !found {
 		t.Fatalf("GetDownloadByID(downloading) failed: found=%v err=%v", found, err)
 	}
+
 	if row.Status != "pending" {
 		t.Fatalf("expected pending status, got %q", row.Status)
 	}
@@ -524,13 +573,16 @@ func TestTryMarkPendingFromDownloading(t *testing.T) {
 	if err != nil {
 		t.Fatalf("TryMarkPendingFromDownloading(completed) failed: %v", err)
 	}
+
 	if moved {
 		t.Fatalf("did not expect completed row to move to pending")
 	}
+
 	row, found, err = store.GetDownloadByID(ctx, completedID)
 	if err != nil || !found {
 		t.Fatalf("GetDownloadByID(completed) failed: found=%v err=%v", found, err)
 	}
+
 	if row.Status != "completed" {
 		t.Fatalf("expected completed status to remain unchanged, got %q", row.Status)
 	}
@@ -545,6 +597,7 @@ func TestTryPause(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateDownload(pending) failed: %v", err)
 	}
+
 	downloadingID, err := store.CreateDownload(ctx, "https://example.com/downloading-pause", "Downloading", 0, "", "downloading", 42)
 	if err != nil {
 		t.Fatalf("CreateDownload(downloading) failed: %v", err)
@@ -554,13 +607,16 @@ func TestTryPause(t *testing.T) {
 	if err != nil {
 		t.Fatalf("TryPause(pending) failed: %v", err)
 	}
+
 	if !paused {
 		t.Fatalf("expected pending row to transition to paused")
 	}
+
 	paused, err = store.TryPause(ctx, downloadingID)
 	if err != nil {
 		t.Fatalf("TryPause(downloading) failed: %v", err)
 	}
+
 	if paused {
 		t.Fatalf("did not expect downloading row to transition to paused")
 	}
@@ -595,9 +651,11 @@ func TestUpdateMeta(t *testing.T) {
 	if download.Title != "Updated Title" {
 		t.Errorf("Expected title 'Updated Title', got %s", download.Title)
 	}
+
 	if download.Duration != 600 {
 		t.Errorf("Expected duration 600, got %d", download.Duration)
 	}
+
 	if download.ThumbnailURL != "https://example.com/new-thumb.jpg" {
 		t.Errorf("Expected thumbnail URL 'https://example.com/new-thumb.jpg', got %s", download.ThumbnailURL)
 	}
@@ -629,9 +687,11 @@ func TestUpdateMeta_EmptyValues(t *testing.T) {
 	if download.Title != "Original Title" {
 		t.Errorf("Title should be unchanged, got %s", download.Title)
 	}
+
 	if download.Duration != 300 {
 		t.Errorf("Duration should be unchanged, got %d", download.Duration)
 	}
+
 	if download.ThumbnailURL != "original-thumb.jpg" {
 		t.Errorf("Thumbnail should be unchanged, got %s", download.ThumbnailURL)
 	}
@@ -647,22 +707,27 @@ func TestListDownloads_FilterByStatus(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateDownload() failed: %v", err)
 	}
+
 	_, err = store.CreateDownload(ctx, "https://example.com/video2", "Video 2", 400, "", "downloading", 50.0)
 	if err != nil {
 		t.Fatalf("CreateDownload() failed: %v", err)
 	}
+
 	_, err = store.CreateDownload(ctx, "https://example.com/video3", "Video 3", 500, "", "completed", 100.0)
 	if err != nil {
 		t.Fatalf("CreateDownload() failed: %v", err)
 	}
+
 	_, err = store.CreateDownload(ctx, "https://example.com/video4", "Video 4", 500, "", "error", 100.0)
 	if err != nil {
 		t.Fatalf("CreateDownload() failed: %v", err)
 	}
+
 	_, err = store.CreateDownload(ctx, "https://example.com/video5", "Video 5", 500, "", "canceled", 100.0)
 	if err != nil {
 		t.Fatalf("CreateDownload() failed: %v", err)
 	}
+
 	_, err = store.db.ExecContext(ctx, `
 INSERT INTO downloads (url, title, duration, thumbnail_url, status, progress, artifact_paths)
 VALUES (?, ?, ?, ?, ?, ?, ?)`, "https://example.com/legacy", "Legacy", 0, "", "legacy", 0.0, "[]")
@@ -688,6 +753,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?)`, "https://example.com/legacy", "Legacy", 0, "", "l
 	if err != nil {
 		t.Fatalf("ListDownloads(active) failed: %v", err)
 	}
+
 	if len(downloads) != 2 {
 		t.Fatalf("Expected 2 active downloads, got %d", len(downloads))
 	}
@@ -696,18 +762,22 @@ VALUES (?, ?, ?, ?, ?, ?, ?)`, "https://example.com/legacy", "Legacy", 0, "", "l
 	if err != nil {
 		t.Fatalf("ListDownloads(history) failed: %v", err)
 	}
+
 	if len(downloads) != 3 {
 		t.Fatalf("Expected 3 history downloads, got %d", len(downloads))
 	}
+
 	historyStatuses := make(map[string]bool, len(downloads))
 	for _, download := range downloads {
 		historyStatuses[download.Status] = true
 	}
+
 	for _, status := range []string{"completed", "error", "canceled"} {
 		if !historyStatuses[status] {
 			t.Errorf("Expected history status %q", status)
 		}
 	}
+
 	if historyStatuses["legacy"] {
 		t.Errorf("Expected legacy status to be excluded from history")
 	}
@@ -724,6 +794,7 @@ func TestListDownloads_Sort(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateDownload() failed: %v", err)
 	}
+
 	time.Sleep(10 * time.Millisecond) // Ensure different timestamps
 	secondID, err := store.CreateDownload(ctx, "https://example.com/video2", "A Video", 400, "", "pending", 0.0)
 	if err != nil {
@@ -743,6 +814,7 @@ func TestListDownloads_Sort(t *testing.T) {
 	if downloads[0].Title != "A Video" {
 		t.Errorf("Expected first download to be 'A Video', got %s", downloads[0].Title)
 	}
+
 	if downloads[1].Title != "B Video" {
 		t.Errorf("Expected second download to be 'B Video', got %s", downloads[1].Title)
 	}
@@ -760,9 +832,11 @@ func TestListDownloads_Sort(t *testing.T) {
 	if len(downloads) != 2 {
 		t.Fatalf("Expected 2 downloads, got %d", len(downloads))
 	}
+
 	if downloads[0].ID != firstID {
 		t.Errorf("Expected recently updated download %d first, got %d", firstID, downloads[0].ID)
 	}
+
 	if downloads[1].ID != secondID {
 		t.Errorf("Expected older updated download %d second, got %d", secondID, downloads[1].ID)
 	}
@@ -771,12 +845,15 @@ func TestListDownloads_Sort(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListDownloads(progress) failed: %v", err)
 	}
+
 	if len(downloads) != 2 {
 		t.Fatalf("Expected 2 downloads, got %d", len(downloads))
 	}
+
 	if downloads[0].ID != firstID {
 		t.Errorf("Expected highest-progress download %d first, got %d", firstID, downloads[0].ID)
 	}
+
 	if downloads[1].ID != secondID {
 		t.Errorf("Expected lowest-progress download %d second, got %d", secondID, downloads[1].ID)
 	}
@@ -820,6 +897,7 @@ func TestIsURLCompleted(t *testing.T) {
 	if err != nil {
 		t.Fatalf("IsURLCompleted() failed: %v", err)
 	}
+
 	if completed {
 		t.Error("Expected false for non-existent URL")
 	}
@@ -835,6 +913,7 @@ func TestIsURLCompleted(t *testing.T) {
 	if err != nil {
 		t.Fatalf("IsURLCompleted() failed: %v", err)
 	}
+
 	if completed {
 		t.Error("Expected false for pending URL")
 	}
@@ -850,6 +929,7 @@ func TestIsURLCompleted(t *testing.T) {
 	if err != nil {
 		t.Fatalf("IsURLCompleted() failed: %v", err)
 	}
+
 	if !completed {
 		t.Error("Expected true for completed URL")
 	}
@@ -864,6 +944,7 @@ func TestIsURLCompleted(t *testing.T) {
 	if err != nil {
 		t.Fatalf("IsURLCompleted() failed: %v", err)
 	}
+
 	if completed {
 		t.Error("Expected false for error status URL")
 	}
@@ -878,6 +959,7 @@ func TestIsURLCompleted_EmptyURL(t *testing.T) {
 	if err == nil {
 		t.Error("Expected error for empty URL")
 	}
+
 	if !errors.Is(err, ErrEmptyURL) {
 		t.Errorf("Expected ErrEmptyURL error, got: %v", err)
 	}
@@ -896,6 +978,7 @@ func TestIsURLCompleted_MultipleURLs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateDownload() failed: %v", err)
 	}
+
 	_, err = store.CreateDownload(ctx, url2, "Video 2", 400, "", "pending", 0.0)
 	if err != nil {
 		t.Fatalf("CreateDownload() failed: %v", err)
@@ -906,6 +989,7 @@ func TestIsURLCompleted_MultipleURLs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("IsURLCompleted() failed for url1: %v", err)
 	}
+
 	if !completed1 {
 		t.Error("Expected true for completed URL1")
 	}
@@ -915,6 +999,7 @@ func TestIsURLCompleted_MultipleURLs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("IsURLCompleted() failed for url2: %v", err)
 	}
+
 	if completed2 {
 		t.Error("Expected false for pending URL2")
 	}
@@ -929,6 +1014,7 @@ func TestIsURLCompleted_MultipleURLs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("IsURLCompleted() failed for url1 again: %v", err)
 	}
+
 	if !completed1Again {
 		t.Error("Expected true for URL1 with multiple completed entries")
 	}
@@ -947,6 +1033,7 @@ func TestGetLatestDownloadByURL(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateDownload(first) failed: %v", err)
 	}
+
 	secondID, err := store.CreateDownload(ctx, testURL, "Second", 2, "", "paused", 12.5)
 	if err != nil {
 		t.Fatalf("CreateDownload(second) failed: %v", err)
@@ -956,12 +1043,15 @@ func TestGetLatestDownloadByURL(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetLatestDownloadByURL() failed: %v", err)
 	}
+
 	if !found {
 		t.Fatalf("expected row to be found")
 	}
+
 	if got.ID != secondID {
 		t.Fatalf("expected newest id %d, got %d", secondID, got.ID)
 	}
+
 	if got.Status != "paused" {
 		t.Fatalf("expected status paused, got %q", got.Status)
 	}
@@ -983,13 +1073,16 @@ func TestGetIncompleteDownloads_ExcludesPausedAndCanceled(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetIncompleteDownloads() failed: %v", err)
 	}
+
 	if len(rows) != 3 {
 		t.Fatalf("expected 3 retryable rows, got %d", len(rows))
 	}
+
 	statuses := make(map[string]bool, len(rows))
 	for _, row := range rows {
 		statuses[row.GetStatus()] = true
 	}
+
 	if !statuses["pending"] || !statuses["downloading"] || !statuses["error"] {
 		t.Fatalf("unexpected statuses in retryable set: %+v", statuses)
 	}
@@ -1004,22 +1097,27 @@ func TestDeleteHistory_RemovesOnlyTerminalStatuses(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateDownload(pending) failed: %v", err)
 	}
+
 	downloadingID, err := store.CreateDownload(ctx, "https://example.com/downloading", "Downloading", 0, "", "downloading", 10)
 	if err != nil {
 		t.Fatalf("CreateDownload(downloading) failed: %v", err)
 	}
+
 	pausedID, err := store.CreateDownload(ctx, "https://example.com/paused", "Paused", 0, "", "paused", 30)
 	if err != nil {
 		t.Fatalf("CreateDownload(paused) failed: %v", err)
 	}
+
 	completedID, err := store.CreateDownload(ctx, "https://example.com/completed", "Completed", 0, "", "completed", 100)
 	if err != nil {
 		t.Fatalf("CreateDownload(completed) failed: %v", err)
 	}
+
 	errorID, err := store.CreateDownload(ctx, "https://example.com/error", "Error", 0, "", "error", 50)
 	if err != nil {
 		t.Fatalf("CreateDownload(error) failed: %v", err)
 	}
+
 	canceledID, err := store.CreateDownload(ctx, "https://example.com/canceled", "Canceled", 0, "", "canceled", 0)
 	if err != nil {
 		t.Fatalf("CreateDownload(canceled) failed: %v", err)
@@ -1029,6 +1127,7 @@ func TestDeleteHistory_RemovesOnlyTerminalStatuses(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DeleteHistory() failed: %v", err)
 	}
+
 	if deleted != 3 {
 		t.Fatalf("expected 3 deleted rows, got %d", deleted)
 	}
@@ -1038,6 +1137,7 @@ func TestDeleteHistory_RemovesOnlyTerminalStatuses(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetDownloadByID(%d) failed: %v", id, err)
 		}
+
 		if found {
 			t.Fatalf("expected terminal row %d to be deleted", id)
 		}
@@ -1055,9 +1155,11 @@ func TestDeleteHistory_RemovesOnlyTerminalStatuses(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetDownloadByID(%d) failed: %v", tc.id, err)
 		}
+
 		if !found {
 			t.Fatalf("expected active row %d to remain", tc.id)
 		}
+
 		if row.Status != tc.status {
 			t.Fatalf("expected row %d status %q, got %q", tc.id, tc.status, row.Status)
 		}
@@ -1089,6 +1191,7 @@ drain:
 	if err != nil {
 		t.Fatalf("DeleteHistory() failed: %v", err)
 	}
+
 	if deleted != 1 {
 		t.Fatalf("expected 1 deleted row, got %d", deleted)
 	}
@@ -1121,6 +1224,7 @@ func TestSubscribeChanges_ReceivesUpsertAndDelete(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatalf("timed out waiting for create event")
 	}
+
 	if createEvt.Type != ChangeUpsert || createEvt.ID != id {
 		t.Fatalf("unexpected create event: %+v", createEvt)
 	}
@@ -1135,6 +1239,7 @@ func TestSubscribeChanges_ReceivesUpsertAndDelete(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatalf("timed out waiting for delete event")
 	}
+
 	if deleteEvt.Type != ChangeDelete || deleteEvt.ID != id {
 		t.Fatalf("unexpected delete event: %+v", deleteEvt)
 	}

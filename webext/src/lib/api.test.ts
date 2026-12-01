@@ -64,30 +64,32 @@ describe('webext api client (Cloudflare Access support)', () => {
   });
 
   it('throws AuthRequiredError on Cloudflare Access 302 or opaqueredirect', async () => {
-    mockFetch(() =>
-      new Response('<html>302</html>', {
-        status: 302,
-        headers: {
-          location: 'https://broad-credit-db39.cloudflareaccess.com/cdn-cgi/access/login/videofetch.heliasar.com',
-          'www-authenticate': 'Cloudflare-Access'
-        }
-      })
+    mockFetch(
+      () =>
+        new Response('<html>302</html>', {
+          status: 302,
+          headers: {
+            location: 'https://broad-credit-db39.cloudflareaccess.com/cdn-cgi/access/login/videofetch.heliasar.com',
+            'www-authenticate': 'Cloudflare-Access'
+          }
+        })
     );
 
     await assert.rejects(() => fetchDownloads('https://videofetch.heliasar.com'), isAuthRequiredError);
     await assert.rejects(() => checkHealth('https://videofetch.heliasar.com'), isAuthRequiredError);
 
-    mockFetch(() => ({ type: 'opaqueredirect', status: 0, ok: false, headers: new Headers() } as Response));
+    mockFetch(() => ({ type: 'opaqueredirect', status: 0, ok: false, headers: new Headers() }) as Response);
     await assert.rejects(() => fetchDownloads('https://videofetch.heliasar.com'), AuthRequiredError);
     await assert.rejects(() => checkHealth('https://videofetch.heliasar.com'), AuthRequiredError);
   });
 
   it('does not misclassify JSON 403 forbidden_origin as AuthRequiredError', async () => {
-    mockFetch(() =>
-      new Response(JSON.stringify({ status: 'error', message: 'forbidden_origin' }), {
-        status: 403,
-        headers: { 'content-type': 'application/json' }
-      })
+    mockFetch(
+      () =>
+        new Response(JSON.stringify({ status: 'error', message: 'forbidden_origin' }), {
+          status: 403,
+          headers: { 'content-type': 'application/json' }
+        })
     );
 
     await assert.rejects(

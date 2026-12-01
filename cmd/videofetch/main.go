@@ -49,6 +49,7 @@ func main() {
 		slog.Error("failed to resolve output directory", "error", err)
 		os.Exit(1)
 	}
+
 	if err := cfg.ResolveDBPath(); err != nil {
 		slog.Error("failed to resolve database path", "error", err)
 		os.Exit(1)
@@ -78,6 +79,7 @@ func main() {
 		slog.Error("failed to open database", "path", cfg.AbsDBPath, "error", err)
 		os.Exit(1)
 	}
+
 	// Note: st.Close() is now called explicitly during shutdown
 
 	// Create download manager with config
@@ -137,6 +139,7 @@ func main() {
 	if err := srv.Shutdown(ctx); err != nil {
 		logging.LogServerShutdown("http shutdown error", err)
 	}
+
 	mgr.Shutdown()
 	// Close store after manager shutdown to avoid race conditions
 	st.Close()

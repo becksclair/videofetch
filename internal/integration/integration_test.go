@@ -38,6 +38,7 @@ func TestEndToEnd_BatchDownload(t *testing.T) {
 		if row.Status == "error" && isProviderRestriction(row.ErrorMessage) {
 			t.Skipf("skipping due to provider restrictions: %s", row.ErrorMessage)
 		}
+
 		if row.Status != "completed" {
 			t.Fatalf("download %d ended with status=%s error=%s", row.ID, row.Status, row.ErrorMessage)
 		}
@@ -63,6 +64,7 @@ func TestEndToEnd_DownloadSingle(t *testing.T) {
 	if row.Status == "error" && isProviderRestriction(row.ErrorMessage) {
 		t.Skipf("skipping due to provider restrictions: %s", row.ErrorMessage)
 	}
+
 	if row.Status != "completed" {
 		t.Fatalf("download %d ended with status=%s error=%s", row.ID, row.Status, row.ErrorMessage)
 	}
@@ -91,18 +93,23 @@ func TestProgress_RemainsBoundedAndMonotonic(t *testing.T) {
 		if !ok {
 			continue
 		}
+
 		if row.Status == "error" {
 			if isProviderRestriction(row.ErrorMessage) {
 				t.Skipf("skipping due to provider restrictions: %s", row.ErrorMessage)
 			}
+
 			t.Fatalf("failed: %s", row.ErrorMessage)
 		}
+
 		if row.Progress < 0 || row.Progress > 100 {
 			t.Fatalf("progress out of range: %.1f", row.Progress)
 		}
+
 		if row.Progress < lastProgress {
 			t.Fatalf("progress decreased from %.1f to %.1f", lastProgress, row.Progress)
 		}
+
 		lastProgress = row.Progress
 		// yt-dlp can report all download bytes before post-processing and final
 		// status persistence complete, so the stable contract is monotonic
@@ -110,8 +117,10 @@ func TestProgress_RemainsBoundedAndMonotonic(t *testing.T) {
 		if row.Status != "completed" {
 			continue
 		}
+
 		return
 	}
+
 	t.Fatalf("timeout waiting for completion")
 }
 
@@ -164,6 +173,7 @@ func postSingle(t *testing.T, baseURL, url string) int64 {
 	if err != nil {
 		t.Fatalf("post single: %v", err)
 	}
+
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("single status=%d", resp.StatusCode)
@@ -175,9 +185,11 @@ func postSingle(t *testing.T, baseURL, url string) int64 {
 	if err := json.NewDecoder(resp.Body).Decode(&enq); err != nil {
 		t.Fatalf("decode single response: %v", err)
 	}
+
 	if enq.DBID <= 0 {
 		t.Fatalf("empty db_id")
 	}
+
 	return enq.DBID
 }
 
@@ -192,6 +204,7 @@ func postBatch(t *testing.T, baseURL string, urls []string) []int64 {
 	if err != nil {
 		t.Fatalf("post batch: %v", err)
 	}
+
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("batch status=%d", resp.StatusCode)
@@ -203,6 +216,7 @@ func postBatch(t *testing.T, baseURL string, urls []string) []int64 {
 	if err := json.NewDecoder(resp.Body).Decode(&enq); err != nil {
 		t.Fatalf("decode batch response: %v", err)
 	}
+
 	return enq.DBIDs
 }
 
@@ -229,14 +243,17 @@ func waitForRows(t *testing.T, baseURL string, ids []int64, timeout time.Duratio
 			if _, ok := want[row.ID]; !ok {
 				continue
 			}
+
 			found[row.ID] = row
 			if row.Status != "completed" && row.Status != "error" {
 				done = false
 			}
 		}
+
 		if len(found) != len(ids) {
 			done = false
 		}
+
 		if done {
 			return found
 		}
@@ -253,11 +270,13 @@ func getDownloadByID(t *testing.T, baseURL string, id int64) (store.Download, bo
 	if err != nil {
 		t.Fatalf("list downloads: %v", err)
 	}
+
 	for _, row := range rows {
 		if row.ID == id {
 			return row, true
 		}
 	}
+
 	return store.Download{}, false
 }
 
@@ -266,6 +285,7 @@ func listDownloads(baseURL string) ([]store.Download, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	defer resp.Body.Close()
 
 	var out struct {
@@ -274,6 +294,7 @@ func listDownloads(baseURL string) ([]store.Download, error) {
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
 		return nil, err
 	}
+
 	return out.Downloads, nil
 }
 
@@ -285,10 +306,12 @@ func countFiles(t *testing.T, root string) int {
 		if err == nil && !d.IsDir() {
 			count++
 		}
+
 		return nil
 	}); err != nil {
 		t.Fatalf("walk output dir: %v", err)
 	}
+
 	return count
 }
 
@@ -301,11 +324,14 @@ func parseURLsEnv() []string {
 				out = append(out, f)
 			}
 		}
+
 		return out
 	}
+
 	if s := os.Getenv("INTEGRATION_URL"); s != "" {
 		return []string{s}
 	}
+
 	return nil
 }
 

@@ -1,15 +1,40 @@
-# Minimal Makefile for videofetch
+# Makefile for videofetch
 
 BIN ?= videofetch
 CMD ?= ./cmd/videofetch
-GO_PACKAGES ?= ./cmd/... ./internal/...
+GO_PACKAGES ?= ./cmd/... ./internal/... ./tools/...
+GO_FORMAT_PATHS ?= cmd internal tools
 HOST ?= 0.0.0.0
 PORT ?= 8080
 OUTPUT_DIR ?= $(HOME)/Videos/videofetch
 INSTALL_DIR ?= $(HOME)/.local/bin
 SERVICE_DIR ?= $(HOME)/.config/systemd/user
 
-.PHONY: build test integration run generate tools install uninstall
+.PHONY: setup fmt verify build test integration run generate tools install uninstall
+
+setup:
+	bun install --frozen-lockfile
+	cd webext && bun install --frozen-lockfile
+
+fmt:
+	gofmt -w $(GO_FORMAT_PATHS)
+	go run ./tools/spacing -w $(GO_FORMAT_PATHS)
+	gofmt -w $(GO_FORMAT_PATHS)
+	cd webext && bun run fmt
+
+verify:
+	@unformatted="$$(gofmt -l $(GO_FORMAT_PATHS))" || exit 1; \
+	if [ -n "$$unformatted" ]; then \
+		echo "Go files need gofmt:" >&2; \
+		echo "$$unformatted" >&2; \
+		exit 1; \
+	fi
+	go run ./tools/spacing -check $(GO_FORMAT_PATHS)
+	go vet ./...
+	go build ./...
+	go test $(GO_PACKAGES) -race
+	bun run build-css
+	cd webext && bun run verify
 
 build: generate
 	go build -o $(BIN) $(CMD)

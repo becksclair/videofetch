@@ -85,6 +85,7 @@ func (c *Config) Validate() error {
 			break
 		}
 	}
+
 	if !valid {
 		return fmt.Errorf("invalid log level: %s (must be debug|info|warn|error)", c.LogLevel)
 	}
@@ -103,6 +104,7 @@ func (c *Config) ResolveOutputDir() error {
 		if err != nil {
 			return fmt.Errorf("get home directory: %w", err)
 		}
+
 		c.OutputDir = filepath.Join(home, "Videos", "videofetch")
 	}
 
@@ -112,12 +114,14 @@ func (c *Config) ResolveOutputDir() error {
 		if err != nil {
 			return fmt.Errorf("expand home directory: %w", err)
 		}
+
 		c.OutputDir = filepath.Join(home, c.OutputDir[2:]) // Skip "~/"
 	} else if c.OutputDir == "~" {
 		home, err := os.UserHomeDir()
 		if err != nil {
 			return fmt.Errorf("expand home directory: %w", err)
 		}
+
 		c.OutputDir = home
 	}
 
@@ -126,6 +130,7 @@ func (c *Config) ResolveOutputDir() error {
 	if err != nil {
 		return fmt.Errorf("resolve absolute path for %s: %w", c.OutputDir, err)
 	}
+
 	c.AbsOutputDir = abs
 
 	return nil
@@ -144,12 +149,14 @@ func (c *Config) ResolveDBPath() error {
 		if err != nil {
 			return fmt.Errorf("expand home directory: %w", err)
 		}
+
 		c.DBPath = filepath.Join(home, c.DBPath[2:]) // Skip "~/"
 	} else if c.DBPath == "~" {
 		home, err := os.UserHomeDir()
 		if err != nil {
 			return fmt.Errorf("expand home directory: %w", err)
 		}
+
 		c.DBPath = home
 	}
 
@@ -158,6 +165,7 @@ func (c *Config) ResolveDBPath() error {
 	if err != nil {
 		return fmt.Errorf("resolve absolute path for %s: %w", c.DBPath, err)
 	}
+
 	c.AbsDBPath = abs
 
 	return nil
@@ -219,17 +227,21 @@ func defaultCacheDBPath() string {
 		if appdata := os.Getenv("APPDATA"); appdata != "" {
 			return filepath.Join(appdata, "videofetch", "videofetch.db")
 		}
+
 		// Fallback to user home if APPDATA is not set
 		if home, err := os.UserHomeDir(); err == nil {
 			return filepath.Join(home, "AppData", "Roaming", "videofetch", "videofetch.db")
 		}
+
 		// Last resort: current directory
 		return "videofetch.db"
 	}
+
 	// Linux/macOS default cache location
 	if home, err := os.UserHomeDir(); err == nil {
 		return filepath.Join(home, ".cache", "videofetch", "videofetch.db")
 	}
+
 	// Fallback: place in working directory
 	return filepath.Join("videofetch", "videofetch.db")
 }

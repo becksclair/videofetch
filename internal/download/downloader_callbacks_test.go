@@ -18,6 +18,7 @@ func TestExecuteWithProgressTracking_FilenameCallbackOnlyOnSuccess(t *testing.T)
 	if err := d.executeWithProgressTracking("id-fail", failCmd); err == nil {
 		t.Fatalf("expected executeWithProgressTracking to fail")
 	}
+
 	if called.Load() {
 		t.Fatalf("expected filename callback to not run on failed command")
 	}
@@ -27,6 +28,7 @@ func TestExecuteWithProgressTracking_FilenameCallbackOnlyOnSuccess(t *testing.T)
 	if err := d.executeWithProgressTracking("id-ok", okCmd); err != nil {
 		t.Fatalf("expected successful command, got %v", err)
 	}
+
 	if !called.Load() {
 		t.Fatalf("expected filename callback to run on successful command")
 	}

@@ -1,10 +1,4 @@
-export type DownloadStatus =
-  | 'pending'
-  | 'downloading'
-  | 'paused'
-  | 'completed'
-  | 'error'
-  | 'canceled';
+export type DownloadStatus = 'pending' | 'downloading' | 'paused' | 'completed' | 'error' | 'canceled';
 
 export interface DownloadRow {
   id: number;

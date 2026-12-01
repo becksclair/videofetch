@@ -37,6 +37,7 @@ func decodeLogLine(t *testing.T, buf *bytes.Buffer) map[string]any {
 	if err := json.Unmarshal([]byte(lines[len(lines)-1]), &out); err != nil {
 		t.Fatalf("failed to decode log line: %v\nline=%q", err, lines[len(lines)-1])
 	}
+
 	return out
 }
 
@@ -46,13 +47,16 @@ func TestRedactURL(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected parseable redacted URL, got error: %v", err)
 	}
+
 	if parsed.User != nil {
 		t.Fatalf("expected userinfo stripped, got %v", parsed.User)
 	}
+
 	q := parsed.Query()
 	if q.Get("v") != "***" || q.Get("token") != "***" {
 		t.Fatalf("expected masked query values, got %q", parsed.RawQuery)
 	}
+
 	if parsed.Host != "example.com" || parsed.Path != "/watch" {
 		t.Fatalf("expected host/path preserved, got host=%q path=%q", parsed.Host, parsed.Path)
 	}
@@ -76,6 +80,7 @@ func TestLogMetadataFetch_RedactsURL(t *testing.T) {
 	if strings.Contains(loggedURL, "secret") || strings.Contains(loggedURL, "user:pw") {
 		t.Fatalf("expected redacted URL, got %q", loggedURL)
 	}
+
 	if !strings.Contains(loggedURL, "sig=%2A%2A%2A") {
 		t.Fatalf("expected masked query value, got %q", loggedURL)
 	}
@@ -94,6 +99,7 @@ func TestLogDBUpdate_RedactsURLField(t *testing.T) {
 	if strings.Contains(loggedURL, "token=abc") {
 		t.Fatalf("expected redacted URL in db update log, got %q", loggedURL)
 	}
+
 	if !strings.Contains(loggedURL, "token=%2A%2A%2A") {
 		t.Fatalf("expected masked token in db update log, got %q", loggedURL)
 	}
@@ -109,6 +115,7 @@ func TestLogHTTPRequest_IncludesStatusAndBytes(t *testing.T) {
 	if got := int(entry["status"].(float64)); got != 503 {
 		t.Fatalf("expected status 503, got %d", got)
 	}
+
 	if got := int(entry["response_bytes"].(float64)); got != 19 {
 		t.Fatalf("expected response_bytes 19, got %d", got)
 	}

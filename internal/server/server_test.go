@@ -31,15 +31,19 @@ func doJSON(t *testing.T, h http.Handler, method, path, ip string, body any) *ht
 		if err != nil {
 			t.Fatalf("marshal: %v", err)
 		}
+
 		r = bytes.NewReader(b)
 	}
+
 	req := httptest.NewRequest(method, path, r)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
+
 	if ip != "" {
 		req.Header.Set("X-Forwarded-For", ip)
 	}
+
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
 	return w
@@ -54,13 +58,16 @@ func TestDownloadSingle_Success(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
 	}
+
 	if ct := w.Header().Get("Content-Type"); ct != "application/json" {
 		t.Fatalf("content-type=%s", ct)
 	}
+
 	var resp struct{ Status, Message string }
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatal(err)
 	}
+
 	// With async pattern, no ID is returned immediately (it's processed in background)
 	if resp.Status != "success" || resp.Message != "enqueued" {
 		t.Fatalf("resp=%+v", resp)
@@ -84,15 +91,19 @@ func TestDownloadSingle_AllowsExtensionCORSPreflight(t *testing.T) {
 	if w.Code != http.StatusNoContent {
 		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
 	}
+
 	if got := w.Header().Get("Access-Control-Allow-Origin"); got != origin {
 		t.Fatalf("Access-Control-Allow-Origin=%q", got)
 	}
+
 	if got := w.Header().Get("Access-Control-Allow-Credentials"); got != "true" {
 		t.Fatalf("Access-Control-Allow-Credentials=%q", got)
 	}
+
 	if got := w.Header().Get("Access-Control-Allow-Methods"); !strings.Contains(got, http.MethodPost) || !strings.Contains(got, http.MethodOptions) {
 		t.Fatalf("Access-Control-Allow-Methods=%q", got)
 	}
+
 	if got := w.Header().Get("Access-Control-Allow-Headers"); !strings.Contains(strings.ToLower(got), "content-type") {
 		t.Fatalf("Access-Control-Allow-Headers=%q", got)
 	}
@@ -114,9 +125,11 @@ func TestDownloadSingle_RejectsDisallowedCORSPreflight(t *testing.T) {
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
 	}
+
 	if got := w.Header().Get("Access-Control-Allow-Origin"); got != "" {
 		t.Fatalf("expected empty Access-Control-Allow-Origin, got %q", got)
 	}
+
 	if got := w.Header().Get("Access-Control-Allow-Credentials"); got != "" {
 		t.Fatalf("expected empty Access-Control-Allow-Credentials, got %q", got)
 	}
@@ -140,9 +153,11 @@ func TestDownloadSingle_IncludesCORSHeaderForExtensionPost(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
 	}
+
 	if got := w.Header().Get("Access-Control-Allow-Origin"); got != origin {
 		t.Fatalf("Access-Control-Allow-Origin=%q", got)
 	}
+
 	if got := w.Header().Get("Access-Control-Allow-Credentials"); got != "true" {
 		t.Fatalf("Access-Control-Allow-Credentials=%q", got)
 	}
@@ -290,29 +305,36 @@ func TestMutationCSRFGuard(t *testing.T) {
 			if tc.contentType != "" {
 				req.Header.Set("Content-Type", tc.contentType)
 			}
+
 			if tc.origin != "" {
 				req.Header.Set("Origin", tc.origin)
 			}
+
 			if tc.secFetchSite != "" {
 				req.Header.Set("Sec-Fetch-Site", tc.secFetchSite)
 			}
+
 			if tc.forwardedProto != "" {
 				req.Header.Set("X-Forwarded-Proto", tc.forwardedProto)
 			}
+
 			w := httptest.NewRecorder()
 			h.ServeHTTP(w, req)
 
 			if w.Code != tc.wantStatus {
 				t.Fatalf("status=%d want=%d body=%s", w.Code, tc.wantStatus, w.Body.String())
 			}
+
 			if tc.wantStatus == http.StatusForbidden {
 				if enqueued != before {
 					t.Fatalf("blocked request still reached handler")
 				}
+
 				var resp map[string]any
 				if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 					t.Fatalf("invalid json error body: %v", err)
 				}
+
 				if resp["message"] != "forbidden_origin" {
 					t.Fatalf("message=%v want forbidden_origin", resp["message"])
 				}
@@ -327,6 +349,7 @@ func TestDownloadSingle_MethodNotAllowed(t *testing.T) {
 	if w.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("status=%d", w.Code)
 	}
+
 	var resp map[string]any
 	_ = json.Unmarshal(w.Body.Bytes(), &resp)
 	if resp["message"] != "method_not_allowed" {
@@ -352,6 +375,7 @@ func TestDownloadSingle_InvalidURL(t *testing.T) {
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("status=%d", w.Code)
 	}
+
 	var resp map[string]any
 	_ = json.Unmarshal(w.Body.Bytes(), &resp)
 	if resp["message"] != "invalid_url" {
@@ -371,6 +395,7 @@ func TestDownloadSingle_AsyncPattern(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("code=%d body=%s", w.Code, w.Body.String())
 	}
+
 	var resp map[string]any
 	_ = json.Unmarshal(w.Body.Bytes(), &resp)
 	if resp["status"] != "success" {
@@ -396,6 +421,7 @@ func TestDownloadSingle_CreateFailureReturnsError(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("unmarshal response: %v", err)
 	}
+
 	if resp["status"] != "error" || resp["message"] != "internal_error" {
 		t.Fatalf("unexpected response: %+v", resp)
 	}
@@ -416,6 +442,7 @@ func TestBatch_Success_Mixed(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
 	}
+
 	var resp struct {
 		Status, Message string
 		DBIDs           []int64 `json:"db_ids"`
@@ -423,6 +450,7 @@ func TestBatch_Success_Mixed(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatal(err)
 	}
+
 	// Without a store, no DB IDs are returned
 	if resp.Status != "success" || len(resp.DBIDs) != 0 {
 		t.Fatalf("resp=%+v", resp)
@@ -457,6 +485,7 @@ func TestBatch_AllValidButCreateFails(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("unmarshal response: %v", err)
 	}
+
 	if resp["status"] != "error" || resp["message"] != "internal_error" {
 		t.Fatalf("unexpected response: %+v", resp)
 	}
@@ -467,12 +496,15 @@ func TestBuildBatchResponse_DuplicatesAndCreateFailures_NoSuccess(t *testing.T) 
 	if code != http.StatusInternalServerError {
 		t.Fatalf("expected status 500, got %d", code)
 	}
+
 	if resp["status"] != "error" || resp["message"] != "internal_error" {
 		t.Fatalf("unexpected response: %+v", resp)
 	}
+
 	if resp["failed"] != 1 {
 		t.Fatalf("expected failed=1, got %+v", resp["failed"])
 	}
+
 	if resp["duplicates_skipped"] != 2 {
 		t.Fatalf("expected duplicates_skipped=2, got %+v", resp["duplicates_skipped"])
 	}
@@ -498,6 +530,7 @@ func TestStatus_AllAndByID(t *testing.T) {
 			if id == "" {
 				return items
 			}
+
 			return []*download.Item{{ID: id, URL: "uX", Progress: 0, State: download.StateQueued}}
 		},
 	}, nil, "/tmp/test")
@@ -506,6 +539,7 @@ func TestStatus_AllAndByID(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("status=%d", w.Code)
 	}
+
 	var resp struct {
 		Status    string
 		Downloads []download.Item
@@ -513,9 +547,11 @@ func TestStatus_AllAndByID(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatal(err)
 	}
+
 	if len(resp.Downloads) != 2 {
 		t.Fatalf("downloads=%d", len(resp.Downloads))
 	}
+
 	// by id
 	req := httptest.NewRequest(http.MethodGet, "/api/status?id=abc", nil)
 	req.Header.Set("X-Forwarded-For", "10.0.0.9")
@@ -524,10 +560,12 @@ func TestStatus_AllAndByID(t *testing.T) {
 	if w2.Code != http.StatusOK {
 		t.Fatalf("status=%d", w2.Code)
 	}
+
 	var resp2 struct{ Downloads []download.Item }
 	if err := json.Unmarshal(w2.Body.Bytes(), &resp2); err != nil {
 		t.Fatal(err)
 	}
+
 	if len(resp2.Downloads) != 1 || resp2.Downloads[0].ID != "abc" {
 		t.Fatalf("resp=%+v", resp2)
 	}
@@ -558,10 +596,12 @@ func TestDashboardRows_FilterAndSort(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("status=%d", w.Code)
 	}
+
 	body := w.Body.String()
 	if strings.Contains(body, "queued") { // filtered out
 		t.Fatalf("expected no queued items in filtered rows")
 	}
+
 	i80 := strings.Index(body, "data-progress=\"80.0\"")
 	i20 := strings.Index(body, "data-progress=\"20.0\"")
 	if i80 < 0 || i20 < 0 || !(i80 < i20) {
@@ -595,10 +635,12 @@ func TestDashboardRows_FilterStoreStatusNamesWithoutStore(t *testing.T) {
 		if w.Code != http.StatusOK {
 			t.Fatalf("%s status=%d", tc.status, w.Code)
 		}
+
 		body := w.Body.String()
 		if !strings.Contains(body, tc.want) {
 			t.Fatalf("%s filter missing %q in body=%q", tc.status, tc.want, body)
 		}
+
 		for _, absent := range tc.absent {
 			if strings.Contains(body, absent) {
 				t.Fatalf("%s filter included %q in body=%q", tc.status, absent, body)
@@ -672,9 +714,11 @@ func TestDownloadSingle_DuplicateCompleted(t *testing.T) {
 	if resp.Status != "success" || resp.Message != "already_exists" {
 		t.Fatalf("expected already_exists response, got: %+v", resp)
 	}
+
 	if resp.ExistingStatus != "completed" {
 		t.Fatalf("expected existing_status completed, got %+v", resp)
 	}
+
 	_ = id // avoid unused variable warning
 }
 
@@ -690,6 +734,7 @@ func TestBatch_DuplicateFiltering(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateDownload() failed: %v", err)
 	}
+
 	_, err = testStore.CreateDownload(ctx, "https://completed2.com/video", "Video 2", 400, "", "completed", 100.0)
 	if err != nil {
 		t.Fatalf("CreateDownload() failed: %v", err)
@@ -754,9 +799,11 @@ func TestDownloadFile_UsesDirectLookupAndServesFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateDownload() failed: %v", err)
 	}
+
 	if err := testStore.UpdateFilename(ctx, id, "video.mp4"); err != nil {
 		t.Fatalf("UpdateFilename() failed: %v", err)
 	}
+
 	if err := os.WriteFile(outputDir+"/video.mp4", []byte("ok"), 0o644); err != nil {
 		t.Fatalf("WriteFile() failed: %v", err)
 	}
@@ -773,6 +820,7 @@ func TestDownloadFile_UsesDirectLookupAndServesFile(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("expected status 200, got %d body=%q", w.Code, w.Body.String())
 	}
+
 	if !strings.Contains(w.Header().Get("Content-Disposition"), `filename="video.mp4"`) {
 		t.Fatalf("expected Content-Disposition filename, got %q", w.Header().Get("Content-Disposition"))
 	}
@@ -833,6 +881,7 @@ func TestAPIDownloadsDebugSummary_DoesNotLogRawPayloadByDefault(t *testing.T) {
 	if strings.Contains(logOut, "supersecret") {
 		t.Fatalf("expected no raw payload secrets in logs, got: %s", logOut)
 	}
+
 	if !strings.Contains(logOut, "\"event\":\"api_response_summary\"") {
 		t.Fatalf("expected api_response_summary debug log, got: %s", logOut)
 	}
@@ -875,6 +924,7 @@ func TestAPIDownloadsDebugSummary_UnsafeFlagAllowsRawPayload(t *testing.T) {
 	if !strings.Contains(logOut, "\"event\":\"api_response_raw\"") {
 		t.Fatalf("expected api_response_raw debug log, got: %s", logOut)
 	}
+
 	if !strings.Contains(logOut, "supersecret") {
 		t.Fatalf("expected unsafe raw payload to include token in logs when enabled")
 	}
@@ -908,9 +958,11 @@ func TestLoggerMiddleware_RecordsRealStatusAndBytes(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected http_request log entry, got logs: %s", buf.String())
 	}
+
 	if status != http.StatusNotFound {
 		t.Fatalf("expected logged status 404, got %d", status)
 	}
+
 	if bytes <= 0 {
 		t.Fatalf("expected positive response_bytes, got %d", bytes)
 	}
@@ -926,6 +978,7 @@ func TestDashboardRows_UsesPersistedErrorMessageSnippetAndTooltip(t *testing.T) 
 	if err != nil {
 		t.Fatalf("CreateDownload() failed: %v", err)
 	}
+
 	if err := testStore.UpdateStatus(ctx, id, "error", longErr); err != nil {
 		t.Fatalf("UpdateStatus() failed: %v", err)
 	}
@@ -947,6 +1000,7 @@ func TestDashboardRows_UsesPersistedErrorMessageSnippetAndTooltip(t *testing.T) 
 	if !strings.Contains(body, snippet) {
 		t.Fatalf("expected truncated error snippet in body")
 	}
+
 	if !strings.Contains(body, `title="`+longErr+`"`) {
 		t.Fatalf("expected full error in tooltip title, body=%q", body)
 	}
@@ -961,6 +1015,7 @@ func TestAPIDownloads_IncludesPersistedErrorMessage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateDownload() failed: %v", err)
 	}
+
 	if err := testStore.UpdateStatus(ctx, id, "error", "enqueue_failed: boom"); err != nil {
 		t.Fatalf("UpdateStatus() failed: %v", err)
 	}
@@ -984,9 +1039,11 @@ func TestAPIDownloads_IncludesPersistedErrorMessage(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("json decode failed: %v", err)
 	}
+
 	if len(resp.Downloads) != 1 {
 		t.Fatalf("expected one download, got %d", len(resp.Downloads))
 	}
+
 	if resp.Downloads[0].ErrorMessage != "enqueue_failed: boom" {
 		t.Fatalf("expected error_message to be present, got %q", resp.Downloads[0].ErrorMessage)
 	}
@@ -1019,9 +1076,11 @@ func TestAPIDownloads_LimitAndOffset(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("json decode failed: %v", err)
 	}
+
 	if len(resp.Downloads) != 2 {
 		t.Fatalf("expected 2 downloads, got %d", len(resp.Downloads))
 	}
+
 	if !strings.Contains(resp.Downloads[0].URL, "/2") || !strings.Contains(resp.Downloads[1].URL, "/3") {
 		t.Fatalf("unexpected pagination order: %+v", resp.Downloads)
 	}
@@ -1048,10 +1107,12 @@ func TestControlEndpoints_PauseResumeCancel(t *testing.T) {
 	if pauseResp.Code != http.StatusOK {
 		t.Fatalf("pause status=%d body=%s", pauseResp.Code, pauseResp.Body.String())
 	}
+
 	row, found, err := testStore.GetDownloadByID(ctx, id)
 	if err != nil || !found {
 		t.Fatalf("GetDownloadByID() after pause failed: found=%v err=%v", found, err)
 	}
+
 	if row.Status != "paused" {
 		t.Fatalf("expected paused status, got %q", row.Status)
 	}
@@ -1060,10 +1121,12 @@ func TestControlEndpoints_PauseResumeCancel(t *testing.T) {
 	if resumeResp.Code != http.StatusOK {
 		t.Fatalf("resume status=%d body=%s", resumeResp.Code, resumeResp.Body.String())
 	}
+
 	row, found, err = testStore.GetDownloadByID(ctx, id)
 	if err != nil || !found {
 		t.Fatalf("GetDownloadByID() after resume failed: found=%v err=%v", found, err)
 	}
+
 	if row.Status != "pending" {
 		t.Fatalf("expected pending after resume, got %q", row.Status)
 	}
@@ -1072,10 +1135,12 @@ func TestControlEndpoints_PauseResumeCancel(t *testing.T) {
 	if cancelResp.Code != http.StatusOK {
 		t.Fatalf("cancel status=%d body=%s", cancelResp.Code, cancelResp.Body.String())
 	}
+
 	row, found, err = testStore.GetDownloadByID(ctx, id)
 	if err != nil || !found {
 		t.Fatalf("GetDownloadByID() after cancel failed: found=%v err=%v", found, err)
 	}
+
 	if row.Status != "canceled" {
 		t.Fatalf("expected canceled after cancel, got %q", row.Status)
 	}
@@ -1105,6 +1170,7 @@ func TestControlResume_InMemoryResumeDoesNotPersistPending(t *testing.T) {
 	if err != nil || !found {
 		t.Fatalf("GetDownloadByID() failed: found=%v err=%v", found, err)
 	}
+
 	if row.Status != "downloading" {
 		t.Fatalf("expected in-memory resumed row to persist as downloading, got %q", row.Status)
 	}
@@ -1129,10 +1195,12 @@ func TestControlResume_ReturnsShuttingDown(t *testing.T) {
 	if resp.Code != http.StatusServiceUnavailable {
 		t.Fatalf("expected 503, got %d body=%s", resp.Code, resp.Body.String())
 	}
+
 	var payload map[string]any
 	if err := json.Unmarshal(resp.Body.Bytes(), &payload); err != nil {
 		t.Fatalf("Unmarshal() failed: %v", err)
 	}
+
 	if payload["message"] != "shutting_down" {
 		t.Fatalf("expected shutting_down message, got %+v", payload)
 	}
@@ -1168,12 +1236,14 @@ func TestCancelControl_RemovesTrackedArtifacts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateDownload() failed: %v", err)
 	}
+
 	tracked := []string{
 		fmt.Sprintf("%s/%s", outputDir, "partial.part"),
 	}
 	if err := testStore.UpdateArtifacts(ctx, id, tracked); err != nil {
 		t.Fatalf("UpdateArtifacts() failed: %v", err)
 	}
+
 	if err := os.WriteFile(tracked[0], []byte("x"), 0o644); err != nil {
 		t.Fatalf("WriteFile() failed: %v", err)
 	}
@@ -1188,6 +1258,7 @@ func TestCancelControl_RemovesTrackedArtifacts(t *testing.T) {
 	if resp.Code != http.StatusOK {
 		t.Fatalf("cancel status=%d body=%s", resp.Code, resp.Body.String())
 	}
+
 	if _, err := os.Stat(tracked[0]); !os.IsNotExist(err) {
 		t.Fatalf("expected tracked artifact to be removed, err=%v", err)
 	}
@@ -1202,22 +1273,27 @@ func TestClearHistoryEndpoint_RemovesOnlyTerminalStatuses(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateDownload(pending) failed: %v", err)
 	}
+
 	downloadingID, err := testStore.CreateDownload(ctx, "https://example.com/downloading", "Downloading", 0, "", "downloading", 5)
 	if err != nil {
 		t.Fatalf("CreateDownload(downloading) failed: %v", err)
 	}
+
 	pausedID, err := testStore.CreateDownload(ctx, "https://example.com/paused", "Paused", 0, "", "paused", 30)
 	if err != nil {
 		t.Fatalf("CreateDownload(paused) failed: %v", err)
 	}
+
 	completedID, err := testStore.CreateDownload(ctx, "https://example.com/completed", "Completed", 0, "", "completed", 100)
 	if err != nil {
 		t.Fatalf("CreateDownload(completed) failed: %v", err)
 	}
+
 	errorID, err := testStore.CreateDownload(ctx, "https://example.com/error", "Error", 0, "", "error", 50)
 	if err != nil {
 		t.Fatalf("CreateDownload(error) failed: %v", err)
 	}
+
 	canceledID, err := testStore.CreateDownload(ctx, "https://example.com/canceled", "Canceled", 0, "", "canceled", 0)
 	if err != nil {
 		t.Fatalf("CreateDownload(canceled) failed: %v", err)
@@ -1232,13 +1308,16 @@ func TestClearHistoryEndpoint_RemovesOnlyTerminalStatuses(t *testing.T) {
 	if resp.Code != http.StatusOK {
 		t.Fatalf("clear history status=%d body=%s", resp.Code, resp.Body.String())
 	}
+
 	var payload map[string]any
 	if err := json.Unmarshal(resp.Body.Bytes(), &payload); err != nil {
 		t.Fatalf("Unmarshal() failed: %v", err)
 	}
+
 	if payload["message"] != "cleared" {
 		t.Fatalf("expected cleared message, got %+v", payload)
 	}
+
 	if payload["count"] != float64(3) {
 		t.Fatalf("expected count=3, got %+v", payload["count"])
 	}
@@ -1248,6 +1327,7 @@ func TestClearHistoryEndpoint_RemovesOnlyTerminalStatuses(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetDownloadByID(%d) failed: %v", id, err)
 		}
+
 		if found {
 			t.Fatalf("expected terminal row %d to be deleted", id)
 		}
@@ -1258,6 +1338,7 @@ func TestClearHistoryEndpoint_RemovesOnlyTerminalStatuses(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetDownloadByID(%d) failed: %v", id, err)
 		}
+
 		if !found {
 			t.Fatalf("expected active row %d to remain", id)
 		}
@@ -1282,10 +1363,12 @@ func TestClearHistoryEndpoint_EmptyHistoryReturnsZero(t *testing.T) {
 	if resp.Code != http.StatusOK {
 		t.Fatalf("clear history status=%d body=%s", resp.Code, resp.Body.String())
 	}
+
 	var payload map[string]any
 	if err := json.Unmarshal(resp.Body.Bytes(), &payload); err != nil {
 		t.Fatalf("Unmarshal() failed: %v", err)
 	}
+
 	if payload["count"] != float64(0) {
 		t.Fatalf("expected count=0, got %+v", payload["count"])
 	}
@@ -1321,6 +1404,7 @@ func TestDeleteEndpoint_CompletedRemovesFilesAndRow(t *testing.T) {
 	if err := testStore.UpdateFilename(ctx, id, filename); err != nil {
 		t.Fatalf("UpdateFilename() failed: %v", err)
 	}
+
 	outputPath := filepath.Join(outputDir, filename)
 	if err := os.WriteFile(outputPath, []byte("video"), 0o644); err != nil {
 		t.Fatalf("WriteFile(output) failed: %v", err)
@@ -1332,6 +1416,7 @@ func TestDeleteEndpoint_CompletedRemovesFilesAndRow(t *testing.T) {
 	if err := testStore.UpdateArtifacts(ctx, id, tracked); err != nil {
 		t.Fatalf("UpdateArtifacts() failed: %v", err)
 	}
+
 	if err := os.WriteFile(tracked[0], []byte("part"), 0o644); err != nil {
 		t.Fatalf("WriteFile(tracked) failed: %v", err)
 	}
@@ -1349,9 +1434,11 @@ func TestDeleteEndpoint_CompletedRemovesFilesAndRow(t *testing.T) {
 	if _, err := os.Stat(outputPath); !os.IsNotExist(err) {
 		t.Fatalf("expected output file to be removed, err=%v", err)
 	}
+
 	if _, err := os.Stat(tracked[0]); !os.IsNotExist(err) {
 		t.Fatalf("expected tracked artifact to be removed, err=%v", err)
 	}
+
 	if _, found, err := testStore.GetDownloadByID(ctx, id); err != nil || found {
 		t.Fatalf("expected row deleted, found=%v err=%v", found, err)
 	}
@@ -1381,6 +1468,7 @@ func TestDeleteEndpoint_InvalidStateRejected(t *testing.T) {
 	if err != nil || !found {
 		t.Fatalf("expected row to remain, found=%v err=%v", found, err)
 	}
+
 	if row.Status != "canceled" {
 		t.Fatalf("expected status to remain canceled, got %q", row.Status)
 	}
@@ -1401,9 +1489,11 @@ func TestDeleteEndpoint_FileDeleteFailureKeepsRow(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(stubbornDir, "child"), 0o755); err != nil {
 		t.Fatalf("MkdirAll(stubborn) failed: %v", err)
 	}
+
 	if err := os.WriteFile(filepath.Join(stubbornDir, "child", "x.part"), []byte("x"), 0o644); err != nil {
 		t.Fatalf("WriteFile(stubborn child) failed: %v", err)
 	}
+
 	if err := testStore.UpdateArtifacts(ctx, id, []string{stubbornDir}); err != nil {
 		t.Fatalf("UpdateArtifacts() failed: %v", err)
 	}
@@ -1417,10 +1507,12 @@ func TestDeleteEndpoint_FileDeleteFailureKeepsRow(t *testing.T) {
 	if resp.Code != http.StatusInternalServerError {
 		t.Fatalf("expected 500, got %d body=%s", resp.Code, resp.Body.String())
 	}
+
 	var payload map[string]any
 	if err := json.Unmarshal(resp.Body.Bytes(), &payload); err != nil {
 		t.Fatalf("Unmarshal() failed: %v", err)
 	}
+
 	if payload["message"] != "delete_failed" {
 		t.Fatalf("expected delete_failed message, got %+v", payload)
 	}
@@ -1440,6 +1532,7 @@ func TestDeleteEndpoint_MissingFileStillDeletesRow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateDownload() failed: %v", err)
 	}
+
 	if err := testStore.UpdateFilename(ctx, id, "missing.mp4"); err != nil {
 		t.Fatalf("UpdateFilename() failed: %v", err)
 	}
@@ -1453,6 +1546,7 @@ func TestDeleteEndpoint_MissingFileStillDeletesRow(t *testing.T) {
 	if resp.Code != http.StatusOK {
 		t.Fatalf("delete status=%d body=%s", resp.Code, resp.Body.String())
 	}
+
 	if _, found, err := testStore.GetDownloadByID(ctx, id); err != nil || found {
 		t.Fatalf("expected row deleted, found=%v err=%v", found, err)
 	}
@@ -1490,6 +1584,7 @@ func TestCancelControl_DoesNotOverrideConcurrentCompletion(t *testing.T) {
 	if err := testStore.UpdateArtifacts(ctx, id, tracked); err != nil {
 		t.Fatalf("UpdateArtifacts() failed: %v", err)
 	}
+
 	if err := os.WriteFile(tracked[0], []byte("x"), 0o644); err != nil {
 		t.Fatalf("WriteFile(tracked) failed: %v", err)
 	}
@@ -1498,6 +1593,7 @@ func TestCancelControl_DoesNotOverrideConcurrentCompletion(t *testing.T) {
 	if err := testStore.UpdateFilename(ctx, id, filename); err != nil {
 		t.Fatalf("UpdateFilename() failed: %v", err)
 	}
+
 	outputPath := filepath.Join(outputDir, filename)
 	if err := os.WriteFile(outputPath, []byte("video"), 0o644); err != nil {
 		t.Fatalf("WriteFile(output) failed: %v", err)
@@ -1521,12 +1617,15 @@ func TestCancelControl_DoesNotOverrideConcurrentCompletion(t *testing.T) {
 	if err != nil || !found {
 		t.Fatalf("GetDownloadByID() failed: found=%v err=%v", found, err)
 	}
+
 	if row.Status != "completed" {
 		t.Fatalf("expected status to remain completed, got %q", row.Status)
 	}
+
 	if _, err := os.Stat(tracked[0]); err != nil {
 		t.Fatalf("expected tracked file to remain, err=%v", err)
 	}
+
 	if _, err := os.Stat(outputPath); err != nil {
 		t.Fatalf("expected completed file to remain, err=%v", err)
 	}
@@ -1558,6 +1657,7 @@ func TestPauseControl_DownloadingRequiresManagerAck(t *testing.T) {
 	if err != nil || !found {
 		t.Fatalf("GetDownloadByID() failed: found=%v err=%v", found, err)
 	}
+
 	if row.Status != "downloading" {
 		t.Fatalf("expected status to remain downloading, got %q", row.Status)
 	}
@@ -1589,6 +1689,7 @@ func TestCancelControl_DownloadingRequiresManagerAck(t *testing.T) {
 	if err != nil || !found {
 		t.Fatalf("GetDownloadByID() failed: found=%v err=%v", found, err)
 	}
+
 	if row.Status != "downloading" {
 		t.Fatalf("expected status to remain downloading, got %q", row.Status)
 	}
@@ -1620,6 +1721,7 @@ func TestPauseControl_OrphanDownloadingFallsBackToDB(t *testing.T) {
 	if err != nil || !found {
 		t.Fatalf("GetDownloadByID() failed: found=%v err=%v", found, err)
 	}
+
 	if row.Status != "paused" {
 		t.Fatalf("expected paused status, got %q", row.Status)
 	}
@@ -1651,6 +1753,7 @@ func TestCancelControl_OrphanDownloadingRequiresManagerAck(t *testing.T) {
 	if err != nil || !found {
 		t.Fatalf("GetDownloadByID() failed: found=%v err=%v", found, err)
 	}
+
 	if row.Status != "downloading" {
 		t.Fatalf("expected status to remain downloading, got %q", row.Status)
 	}
@@ -1682,6 +1785,7 @@ func TestResumeControl_OrphanDownloadingBecomesPending(t *testing.T) {
 	if err != nil || !found {
 		t.Fatalf("GetDownloadByID() failed: found=%v err=%v", found, err)
 	}
+
 	if row.Status != "pending" {
 		t.Fatalf("expected pending status after orphan resume fallback, got %q", row.Status)
 	}
@@ -1716,6 +1820,7 @@ func TestPauseControl_PendingBecomesDownloadingRequiresManagerAck(t *testing.T) 
 	if err != nil || !found {
 		t.Fatalf("GetDownloadByID() failed: found=%v err=%v", found, err)
 	}
+
 	if row.Status != "downloading" {
 		t.Fatalf("expected status to remain downloading, got %q", row.Status)
 	}
@@ -1750,6 +1855,7 @@ func TestCancelControl_PendingBecomesDownloadingRequiresManagerAck(t *testing.T)
 	if err != nil || !found {
 		t.Fatalf("GetDownloadByID() failed: found=%v err=%v", found, err)
 	}
+
 	if row.Status != "downloading" {
 		t.Fatalf("expected status to remain downloading, got %q", row.Status)
 	}
@@ -1765,19 +1871,23 @@ func TestCancelControl_StopRequestedUsesStabilizationEvenWhenStatusPending(t *te
 	if err != nil {
 		t.Fatalf("CreateDownload() failed: %v", err)
 	}
+
 	tracked := []string{
 		fmt.Sprintf("%s/%s", outputDir, "partial.part"),
 	}
 	if err := testStore.UpdateArtifacts(ctx, id, tracked); err != nil {
 		t.Fatalf("UpdateArtifacts() failed: %v", err)
 	}
+
 	if err := os.WriteFile(tracked[0], []byte("x"), 0o644); err != nil {
 		t.Fatalf("WriteFile(tracked) failed: %v", err)
 	}
+
 	filename := "video.mp4"
 	if err := testStore.UpdateFilename(ctx, id, filename); err != nil {
 		t.Fatalf("UpdateFilename() failed: %v", err)
 	}
+
 	outputPath := filepath.Join(outputDir, filename)
 	if err := os.WriteFile(outputPath, []byte("video"), 0o644); err != nil {
 		t.Fatalf("WriteFile(output) failed: %v", err)
@@ -1804,12 +1914,15 @@ func TestCancelControl_StopRequestedUsesStabilizationEvenWhenStatusPending(t *te
 	if err != nil || !found {
 		t.Fatalf("GetDownloadByID() failed: found=%v err=%v", found, err)
 	}
+
 	if row.Status != "completed" {
 		t.Fatalf("expected completed status to persist, got %q", row.Status)
 	}
+
 	if _, err := os.Stat(tracked[0]); err != nil {
 		t.Fatalf("expected tracked artifact to remain, err=%v", err)
 	}
+
 	if _, err := os.Stat(outputPath); err != nil {
 		t.Fatalf("expected output file to remain, err=%v", err)
 	}
@@ -1834,9 +1947,11 @@ func TestWaitForStableCanceled_FlipsToCompleted(t *testing.T) {
 	if err != nil {
 		t.Fatalf("waitForStableCanceled() failed: %v", err)
 	}
+
 	if stable {
 		t.Fatalf("expected canceled state to be unstable")
 	}
+
 	if row.Status != "completed" {
 		t.Fatalf("expected final observed status completed, got %q", row.Status)
 	}
@@ -1863,6 +1978,7 @@ func TestWebsocketDownloads_DiffEvents(t *testing.T) {
 	if err != nil {
 		t.Fatalf("dial websocket failed: %v", err)
 	}
+
 	defer conn.Close()
 	_ = conn.SetReadDeadline(time.Now().Add(8 * time.Second))
 
@@ -1870,6 +1986,7 @@ func TestWebsocketDownloads_DiffEvents(t *testing.T) {
 	if err := conn.ReadJSON(&first); err != nil {
 		t.Fatalf("read snapshot failed: %v", err)
 	}
+
 	if first["type"] != "snapshot" {
 		t.Fatalf("expected initial snapshot, got %+v", first)
 	}
@@ -1885,15 +2002,18 @@ func TestWebsocketDownloads_DiffEvents(t *testing.T) {
 		if err := conn.ReadJSON(&msg); err != nil {
 			t.Fatalf("read ws message failed: %v", err)
 		}
+
 		if msg["type"] != "diff" {
 			continue
 		}
+
 		upserts, _ := msg["upserts"].([]any)
 		if len(upserts) > 0 {
 			foundDiff = true
 			break
 		}
 	}
+
 	if !foundDiff {
 		t.Fatalf("expected to receive diff upsert event")
 	}
@@ -1920,6 +2040,7 @@ func TestWebsocketDownloads_CoalescesBurstChanges(t *testing.T) {
 	if err != nil {
 		t.Fatalf("dial websocket failed: %v", err)
 	}
+
 	defer conn.Close()
 
 	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
@@ -1927,6 +2048,7 @@ func TestWebsocketDownloads_CoalescesBurstChanges(t *testing.T) {
 	if err := conn.ReadJSON(&snapshot); err != nil {
 		t.Fatalf("read snapshot failed: %v", err)
 	}
+
 	if snapshot["type"] != "snapshot" {
 		t.Fatalf("expected initial snapshot, got %+v", snapshot)
 	}
@@ -1935,6 +2057,7 @@ func TestWebsocketDownloads_CoalescesBurstChanges(t *testing.T) {
 	if err := testStore.UpdateProgress(ctx, id, 10); err != nil {
 		t.Fatalf("UpdateProgress(10) failed: %v", err)
 	}
+
 	if err := testStore.UpdateProgress(ctx, id, 25); err != nil {
 		t.Fatalf("UpdateProgress(25) failed: %v", err)
 	}
@@ -1949,15 +2072,19 @@ func TestWebsocketDownloads_CoalescesBurstChanges(t *testing.T) {
 			if ne, ok := err.(net.Error); ok && ne.Timeout() {
 				break
 			}
+
 			t.Fatalf("read ws message failed: %v", err)
 		}
+
 		if msg["type"] != "diff" {
 			continue
 		}
+
 		upserts, _ := msg["upserts"].([]any)
 		if len(upserts) == 0 {
 			continue
 		}
+
 		diffCount++
 		first, _ := upserts[0].(map[string]any)
 		if progress, ok := first["progress"].(float64); ok {
@@ -1968,6 +2095,7 @@ func TestWebsocketDownloads_CoalescesBurstChanges(t *testing.T) {
 	if diffCount != 1 {
 		t.Fatalf("expected exactly one coalesced diff message, got %d", diffCount)
 	}
+
 	if lastProgress != 25 {
 		t.Fatalf("expected latest coalesced progress 25, got %.1f", lastProgress)
 	}
@@ -2057,9 +2185,11 @@ func TestSecurityHeadersPreventFramingAndCrossOriginSubresourceLoads(t *testing.
 		if got := w.Header().Get("X-Frame-Options"); got != "DENY" {
 			t.Fatalf("%s X-Frame-Options=%q want DENY", path, got)
 		}
+
 		if got := w.Header().Get("Content-Security-Policy"); got != "frame-ancestors 'none'" {
 			t.Fatalf("%s Content-Security-Policy=%q want frame-ancestors 'none'", path, got)
 		}
+
 		if got := w.Header().Get("Cross-Origin-Resource-Policy"); got != "same-origin" {
 			t.Fatalf("%s Cross-Origin-Resource-Policy=%q want same-origin", path, got)
 		}
@@ -2074,20 +2204,25 @@ func latestHTTPAccessLog(t *testing.T, logs string) (status int, responseBytes i
 		if line == "" {
 			continue
 		}
+
 		var row map[string]any
 		if err := json.Unmarshal([]byte(line), &row); err != nil {
 			continue
 		}
+
 		if row["event"] != "http_request" {
 			continue
 		}
+
 		statusVal, sOK := row["status"].(float64)
 		bytesVal, bOK := row["response_bytes"].(float64)
 		if !sOK || !bOK {
 			continue
 		}
+
 		return int(statusVal), int(bytesVal), true
 	}
+
 	return 0, 0, false
 }
 
