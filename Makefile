@@ -23,7 +23,7 @@ fmt:
 	cd webext && bun run fmt
 
 verify:
-	@unformatted="$$(gofmt -l $(GO_FORMAT_PATHS))"; \
+	@unformatted="$$(gofmt -l $(GO_FORMAT_PATHS))" || exit 1; \
 	if [ -n "$$unformatted" ]; then \
 		echo "Go files need gofmt:" >&2; \
 		echo "$$unformatted" >&2; \

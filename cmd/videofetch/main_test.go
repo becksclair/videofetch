@@ -239,7 +239,8 @@ func postJSON(t *testing.T, url string, payload any) ([]byte, int) {
 		t.Fatalf("marshal payload: %v", err)
 	}
 
-	resp, err := http.Post(url, "application/json", bytes.NewReader(raw))
+	client := &http.Client{Timeout: 5 * time.Second}
+	resp, err := client.Post(url, "application/json", bytes.NewReader(raw))
 	if err != nil {
 		t.Fatalf("POST %s: %v", url, err)
 	}

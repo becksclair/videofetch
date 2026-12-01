@@ -45,6 +45,23 @@ describe('webext semantic spacing', () => {
     assert.ok(formatted.includes('}\n\nexport const ok = ready;'));
   });
 
+  it('skips same-line statements after a closing brace to preserve multiline template literals', () => {
+    const input = [
+      'export function sameLine(flag: boolean) {',
+      '  if (flag) {',
+      '    return "early";',
+      '  } const value = `a',
+      'b`;',
+      '  return value;',
+      '}',
+      ''
+    ].join('\n');
+
+    const { formatted, violations } = formatSource('same-line.ts', input);
+    assert.equal(violations.length, 0);
+    assert.equal(formatted, input);
+  });
+
   it('separates JSX heading, form, and conditional regions while keeping label with input', () => {
     const input = [
       'export function View({ error }: { error: string }) {',

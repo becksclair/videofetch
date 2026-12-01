@@ -96,6 +96,10 @@ export function formatSource(filename: string, text: string): { formatted: strin
       }
 
       const nextLine = targetStartLine(text, sf, next, prevEndLine);
+      if (nextLine <= prevEndLine) {
+        continue;
+      }
+
       if (nextLine - prevEndLine < 2) {
         insertLines.set(prevEndLine + 1, 'after control-flow block');
       }
