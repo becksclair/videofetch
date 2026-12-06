@@ -83,6 +83,8 @@ func TestAuditCatchesSelfAppendedParametersAndSameNameCallerSpreads(t *testing.T
 		"spread_url",
 		"branch_url",
 		"outer_url",
+		"shadow_url",
+		"var_url",
 		"relay_url",
 	}, 0)
 }
@@ -681,7 +683,17 @@ func statementReplaces(stmt ast.Stmt, name string, sameBlock bool) bool {
 
 		return declReplaces(node, name)
 	case *ast.BlockStmt:
+		shadowed := false
 		for _, inner := range node.List {
+			if declaresName(inner, name) {
+				shadowed = true
+				continue
+			}
+
+			if shadowed {
+				continue
+			}
+
 			if statementReplaces(inner, name, false) {
 				return true
 			}
@@ -726,6 +738,42 @@ func caseReplacementDominates(body *ast.BlockStmt, name string, before token.Pos
 		}
 
 		return blockReplacementDominates(&ast.BlockStmt{List: statements}, name, before)
+	}
+
+	return false
+}
+
+func declaresName(stmt ast.Stmt, name string) bool {
+	switch node := stmt.(type) {
+	case *ast.AssignStmt:
+		if node.Tok != token.DEFINE {
+			return false
+		}
+
+		for _, lhs := range node.Lhs {
+			id, ok := lhs.(*ast.Ident)
+			if ok && id.Name == name {
+				return true
+			}
+		}
+	case *ast.DeclStmt:
+		gen, ok := node.Decl.(*ast.GenDecl)
+		if !ok || gen.Tok != token.VAR {
+			return false
+		}
+
+		for _, spec := range gen.Specs {
+			vs, ok := spec.(*ast.ValueSpec)
+			if !ok {
+				continue
+			}
+
+			for _, id := range vs.Names {
+				if id.Name == name {
+					return true
+				}
+			}
+		}
 	}
 
 	return false
@@ -1352,6 +1400,32 @@ func shadow(raw string, extra ...any) {
 	slog.Info("outer", extra...)
 }
 
+func shadowedAssign(raw string, extra ...any) {
+	{
+		extra := []any{"event", "inner"}
+		extra = []any{"event", "still"}
+	}
+
+	slog.Info("after shadow", extra...)
+}
+
+func varShadow(raw string, extra ...any) {
+	{
+		var extra []any
+		extra = []any{"event", "inner"}
+	}
+
+	slog.Info("after var", extra...)
+}
+
+func blockAssign(raw string, extra ...any) {
+	{
+		extra = []any{"event", "fresh"}
+	}
+
+	slog.Info("block assign", extra...)
+}
+
 func relay(attrs ...any) {
 	slog.Info("relay", attrs...)
 }
@@ -1368,6 +1442,9 @@ func callers(raw string) {
 	loopInit(raw, "url", raw)
 	switched(raw, "url", raw)
 	shadow(raw, "outer_url", raw)
+	shadowedAssign(raw, "shadow_url", raw)
+	varShadow(raw, "var_url", raw)
+	blockAssign(raw, "url", raw)
 
 	attrs := []any{"relay_url", raw}
 	relay(attrs...)
