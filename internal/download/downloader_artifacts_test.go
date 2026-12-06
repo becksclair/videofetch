@@ -24,9 +24,7 @@ func TestExtractArtifactPaths(t *testing.T) {
 		filepath.Clean("/tmp/videofetch-out/video.mp4"):       true,
 	}
 	for _, path := range paths {
-		if _, ok := want[path]; ok {
-			delete(want, path)
-		}
+		delete(want, path)
 	}
 
 	if len(want) != 0 {

@@ -231,7 +231,6 @@ func buildYTDLPArgsWithInfo(url, infoJSONPath, outTpl, outDir, tempDir string, e
 	}
 
 	args = append(args,
-		// "--embed-subs",
 		"--embed-metadata",
 		"--embed-chapters",
 		"--windows-filenames",
@@ -515,15 +514,6 @@ func (d *Downloader) parseAria2Progress(id string, sc *bufio.Scanner, state *ari
 	if err := sc.Err(); err != nil {
 		logging.LogProgressScanError(id, err)
 	}
-}
-
-func extractAria2Filename(output string) string {
-	match := aria2CompletePattern.FindStringSubmatch(output)
-	if len(match) < 2 {
-		return ""
-	}
-
-	return filepath.Base(strings.TrimSpace(match[1]))
 }
 
 type tailBuffer struct {

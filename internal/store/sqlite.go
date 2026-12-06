@@ -189,10 +189,7 @@ func (s *Store) SubscribeChanges(buffer int) (<-chan ChangeEvent, func()) {
 
 	unsubscribe := func() {
 		s.subMu.Lock()
-		if _, ok := s.subs[ch]; ok {
-			delete(s.subs, ch)
-		}
-
+		delete(s.subs, ch)
 		s.subMu.Unlock()
 	}
 	return ch, unsubscribe
