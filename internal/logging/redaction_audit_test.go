@@ -69,6 +69,23 @@ func TestAuditCatchesAppendedURLAttributesAndDefaultLoggerChains(t *testing.T) {
 	}, 1)
 }
 
+func TestAuditCatchesSelfAppendedParametersAndSameNameCallerSpreads(t *testing.T) {
+	violations, err := auditURLRedactionSource("sample.go", selfAppendAndSameNameSource)
+	if err != nil {
+		t.Fatalf("audit self-append and same-name spreads: %v", err)
+	}
+
+	assertLogViolations(t, violations, []string{
+		"added_url",
+		"kept_url",
+		"nested_url",
+		"inner_url",
+		"spread_url",
+		"branch_url",
+		"relay_url",
+	}, 0)
+}
+
 func assertLogViolations(t *testing.T, violations []string, want []string, unauditable int) {
 	t.Helper()
 
@@ -495,16 +512,25 @@ func (a *urlAudit) expandSpread(expr ast.Expr, frames []*funcFrame, before token
 		return sliceElems{}
 	}
 
-	if seen[id.Name] {
+	seenKey := spreadSeenKey(frames, id.Name)
+	if seen[seenKey] {
 		return sliceElems{resolved: true, matched: true}
 	}
 
-	seen[id.Name] = true
-	defer delete(seen, id.Name)
+	seen[seenKey] = true
+	defer delete(seen, seenKey)
 
 	for i := len(frames) - 1; i >= 0; i-- {
 		collected := a.collectSliceElems(frames[i].body, id.Name, frames, before, seen, kind)
 		if collected.matched {
+			if a.paramStillInitial(frames[i], id.Name, before) {
+				index, variadic, _ := paramInfo(frames[i].funcType(), id.Name)
+				paramPart := a.expandParam(frames[i], id.Name, index, variadic, seen, kind)
+				if !paramPart.resolved {
+					collected.resolved = false
+				}
+			}
+
 			return collected
 		}
 
@@ -517,6 +543,112 @@ func (a *urlAudit) expandSpread(expr ast.Expr, frames []*funcFrame, before token
 	}
 
 	return sliceElems{}
+}
+
+func spreadSeenKey(frames []*funcFrame, name string) string {
+	if len(frames) == 0 {
+		return "file:" + name
+	}
+
+	frame := frames[len(frames)-1]
+	var pos token.Pos
+	switch {
+	case frame.decl != nil:
+		pos = frame.decl.Pos()
+	case frame.lit != nil:
+		pos = frame.lit.Pos()
+	}
+
+	return fmt.Sprintf("%d:%s", pos, name)
+}
+
+func (a *urlAudit) paramStillInitial(frame *funcFrame, name string, before token.Pos) bool {
+	if frame == nil || frame.body == nil {
+		return false
+	}
+
+	if _, _, isParam := paramInfo(frame.funcType(), name); !isParam {
+		return false
+	}
+
+	live := true
+	open := make([]bool, 0)
+	ast.Inspect(frame.body, func(n ast.Node) bool {
+		if n == nil {
+			if len(open) > 0 {
+				open = open[:len(open)-1]
+			}
+
+			return false
+		}
+
+		if !live {
+			return false
+		}
+
+		if _, ok := n.(*ast.FuncLit); ok {
+			return false
+		}
+
+		if n != frame.body && n.Pos() >= before {
+			return false
+		}
+
+		open = append(open, isConditionalNode(n))
+		if conditionalDepth(open) > 0 {
+			return true
+		}
+
+		assign, ok := n.(*ast.AssignStmt)
+		if !ok || len(assign.Lhs) != 1 || len(assign.Rhs) != 1 {
+			return true
+		}
+
+		id, ok := assign.Lhs[0].(*ast.Ident)
+		if !ok || id.Name != name || readsName(assign.Rhs[0], name) {
+			return true
+		}
+
+		live = false
+		return false
+	})
+
+	return live
+}
+
+func conditionalDepth(open []bool) int {
+	depth := 0
+	for _, conditional := range open {
+		if conditional {
+			depth++
+		}
+	}
+
+	return depth
+}
+
+func isConditionalNode(n ast.Node) bool {
+	switch n.(type) {
+	case *ast.IfStmt, *ast.ForStmt, *ast.RangeStmt, *ast.SwitchStmt, *ast.TypeSwitchStmt, *ast.SelectStmt:
+		return true
+	default:
+		return false
+	}
+}
+
+func readsName(expr ast.Expr, name string) bool {
+	found := false
+	ast.Inspect(expr, func(n ast.Node) bool {
+		id, ok := n.(*ast.Ident)
+		if ok && id.Name == name {
+			found = true
+			return false
+		}
+
+		return !found
+	})
+
+	return found
 }
 
 func (frame *funcFrame) funcType() *ast.FuncType {
@@ -1007,5 +1139,62 @@ func callers(raw string, n int, ok bool) {
 
 func hidden(raw string) []any {
 	return []any{"url", raw}
+}
+`
+
+const selfAppendAndSameNameSource = `package sample
+
+import (
+	"log/slog"
+
+	"videofetch/internal/logging"
+)
+
+func keep(raw string, extra ...any) {
+	extra = append(extra, "added_url", raw)
+	slog.Info("self", extra...)
+}
+
+func replaced(raw string, extra ...any) {
+	extra = []any{"event", "fresh"}
+	slog.Info("replaced", extra...)
+}
+
+func nested(raw string, extra ...any) {
+	extra = append(append(extra, "nested_url", raw), "tail", "x")
+	slog.Info("nested", extra...)
+}
+
+func spreadInto(raw string, extra ...any) {
+	other := []any{"event", "ok"}
+	extra = append(other, extra...)
+	slog.Info("spread into", extra...)
+}
+
+func branched(raw string, extra ...any) {
+	if raw == "" {
+		extra = []any{"event", "fresh"}
+	}
+
+	slog.Info("branched", extra...)
+}
+
+func relay(attrs ...any) {
+	slog.Info("relay", attrs...)
+}
+
+func callers(raw string) {
+	keep(raw, "kept_url", raw)
+	keep(raw, "stream_url", logging.RedactURL(raw))
+	replaced(raw, "url", raw)
+	nested(raw, "inner_url", raw)
+	spreadInto(raw, "spread_url", raw)
+	branched(raw, "branch_url", raw)
+
+	attrs := []any{"relay_url", raw}
+	relay(attrs...)
+
+	safe := []any{"public_url", logging.RedactURL(raw)}
+	relay(safe...)
 }
 `
