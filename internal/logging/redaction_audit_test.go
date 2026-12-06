@@ -34,17 +34,7 @@ func TestAuditCatchesMixedSlogKeyValueAndAttrArguments(t *testing.T) {
 		t.Fatalf("audit mixed slog arguments: %v", err)
 	}
 
-	got := make(map[string]int)
-	for _, violation := range violations {
-		key, ok := loggedAttrKey(violation)
-		if !ok {
-			t.Fatalf("unrecognized violation %q", violation)
-		}
-
-		got[key]++
-	}
-
-	want := []string{
+	assertLogViolations(t, violations, []string{
 		"url",
 		"page_url",
 		"mirror_url",
@@ -57,9 +47,53 @@ func TestAuditCatchesMixedSlogKeyValueAndAttrArguments(t *testing.T) {
 		"caption_url",
 		"replay_url",
 		"origin_url",
+	}, 0)
+}
+
+func TestAuditCatchesAppendedURLAttributesAndDefaultLoggerChains(t *testing.T) {
+	violations, err := auditURLRedactionSource("sample.go", appendAndDefaultLoggerSource)
+	if err != nil {
+		t.Fatalf("audit append and default logger chains: %v", err)
 	}
-	if len(violations) != len(want) {
-		t.Fatalf("expected %d violations %v, got %d: %v", len(want), want, len(violations), violations)
+
+	assertLogViolations(t, violations, []string{
+		"copied_url",
+		"feed_url",
+		"inline_url",
+		"asset_url",
+		"direct_url",
+		"default_url",
+		"handler_url",
+		"chained_url",
+		"callback_url",
+	}, 1)
+}
+
+func assertLogViolations(t *testing.T, violations []string, want []string, unauditable int) {
+	t.Helper()
+
+	got := make(map[string]int)
+	spreads := 0
+	for _, violation := range violations {
+		if strings.Contains(violation, "not statically auditable") {
+			spreads++
+			continue
+		}
+
+		key, ok := loggedAttrKey(violation)
+		if !ok {
+			t.Fatalf("unrecognized violation %q", violation)
+		}
+
+		got[key]++
+	}
+
+	if spreads != unauditable {
+		t.Fatalf("expected %d unauditable spreads, got %d in %v", unauditable, spreads, violations)
+	}
+
+	if len(got) != len(want) {
+		t.Fatalf("expected keys %v, got %d violations: %v", want, len(violations), violations)
 	}
 
 	for _, key := range want {
@@ -132,14 +166,28 @@ func auditURLRedactionSource(filename, src string) ([]string, error) {
 
 type urlAudit struct {
 	fset       *token.FileSet
+	file       *ast.File
 	rel        string
 	slogNames  map[string]bool
 	violations []string
 }
 
+type funcFrame struct {
+	decl *ast.FuncDecl
+	lit  *ast.FuncLit
+	body *ast.BlockStmt
+}
+
+type sliceElems struct {
+	exprs    []ast.Expr
+	resolved bool
+	matched  bool
+}
+
 func auditURLRedactionFile(fset *token.FileSet, filename string, file *ast.File) []string {
 	audit := &urlAudit{
 		fset:      fset,
+		file:      file,
 		rel:       filename,
 		slogNames: slogPackageNames(file),
 	}
@@ -170,7 +218,7 @@ func slogPackageNames(file *ast.File) map[string]bool {
 	return names
 }
 
-func (a *urlAudit) walk(node ast.Node, bodies []*ast.BlockStmt) {
+func (a *urlAudit) walk(node ast.Node, frames []*funcFrame) {
 	if node == nil {
 		return
 	}
@@ -186,17 +234,17 @@ func (a *urlAudit) walk(node ast.Node, bodies []*ast.BlockStmt) {
 				return false
 			}
 
-			a.walk(fn.Body, appendBody(bodies, fn.Body))
+			a.walk(fn.Body, appendFrame(frames, &funcFrame{decl: fn, body: fn.Body}))
 			return false
 		case *ast.FuncLit:
 			if fn.Body == nil {
 				return false
 			}
 
-			a.walk(fn.Body, appendBody(bodies, fn.Body))
+			a.walk(fn.Body, appendFrame(frames, &funcFrame{lit: fn, body: fn.Body}))
 			return false
 		case *ast.CallExpr:
-			a.auditCall(fn, bodies)
+			a.auditCall(fn, frames)
 			return true
 		default:
 			return true
@@ -204,14 +252,14 @@ func (a *urlAudit) walk(node ast.Node, bodies []*ast.BlockStmt) {
 	})
 }
 
-func appendBody(bodies []*ast.BlockStmt, body *ast.BlockStmt) []*ast.BlockStmt {
-	next := make([]*ast.BlockStmt, len(bodies)+1)
-	copy(next, bodies)
-	next[len(bodies)] = body
+func appendFrame(frames []*funcFrame, frame *funcFrame) []*funcFrame {
+	next := make([]*funcFrame, len(frames)+1)
+	copy(next, frames)
+	next[len(frames)] = frame
 	return next
 }
 
-func (a *urlAudit) auditCall(call *ast.CallExpr, bodies []*ast.BlockStmt) {
+func (a *urlAudit) auditCall(call *ast.CallExpr, frames []*funcFrame) {
 	sel, ok := call.Fun.(*ast.SelectorExpr)
 	if !ok || !a.isLogReceiver(sel.X) {
 		return
@@ -224,11 +272,12 @@ func (a *urlAudit) auditCall(call *ast.CallExpr, bodies []*ast.BlockStmt) {
 
 	args := call.Args[start:]
 	ellipsis := call.Ellipsis.IsValid() && len(args) > 0
+	seen := map[string]bool{}
 	switch kind {
 	case slogArgsMixed:
-		a.auditMixed(args, ellipsis, bodies, call.Pos())
+		a.auditMixed(args, ellipsis, frames, call.Pos(), seen)
 	case slogArgsAttrs:
-		a.auditAttrList(args, ellipsis, bodies, call.Pos())
+		a.auditAttrList(args, ellipsis, frames, call.Pos(), seen)
 	}
 }
 
@@ -270,11 +319,14 @@ func (a *urlAudit) isLogReceiver(expr ast.Expr) bool {
 			return false
 		}
 
-		if sel.Sel.Name != "With" && sel.Sel.Name != "WithGroup" {
+		switch sel.Sel.Name {
+		case "With", "WithGroup":
+			return a.isLogReceiver(sel.X)
+		case "Default", "New":
+			return a.isSlogPkg(sel.X)
+		default:
 			return false
 		}
-
-		return a.isLogReceiver(sel.X)
 	default:
 		return false
 	}
@@ -285,10 +337,10 @@ func (a *urlAudit) isSlogPkg(expr ast.Expr) bool {
 	return ok && a.slogNames[id.Name]
 }
 
-func (a *urlAudit) auditMixed(args []ast.Expr, ellipsis bool, bodies []*ast.BlockStmt, before token.Pos) {
-	args = a.flattenSpread(args, ellipsis, bodies, before)
+func (a *urlAudit) auditMixed(args []ast.Expr, ellipsis bool, frames []*funcFrame, before token.Pos, seen map[string]bool) {
+	args = a.flattenSpread(args, ellipsis, frames, before, seen, slogArgsMixed)
 	for i := 0; i < len(args); {
-		if a.consumeAttr(args[i], bodies, before) {
+		if a.consumeAttr(args[i], frames, before, seen) {
 			i++
 			continue
 		}
@@ -302,31 +354,35 @@ func (a *urlAudit) auditMixed(args []ast.Expr, ellipsis bool, bodies []*ast.Bloc
 	}
 }
 
-func (a *urlAudit) auditAttrList(args []ast.Expr, ellipsis bool, bodies []*ast.BlockStmt, before token.Pos) {
-	args = a.flattenSpread(args, ellipsis, bodies, before)
+func (a *urlAudit) auditAttrList(args []ast.Expr, ellipsis bool, frames []*funcFrame, before token.Pos, seen map[string]bool) {
+	args = a.flattenSpread(args, ellipsis, frames, before, seen, slogArgsAttrs)
 	for _, arg := range args {
-		a.consumeAttr(arg, bodies, before)
+		a.consumeAttr(arg, frames, before, seen)
 	}
 }
 
-func (a *urlAudit) flattenSpread(args []ast.Expr, ellipsis bool, bodies []*ast.BlockStmt, before token.Pos) []ast.Expr {
+func (a *urlAudit) flattenSpread(args []ast.Expr, ellipsis bool, frames []*funcFrame, before token.Pos, seen map[string]bool, kind slogArgKind) []ast.Expr {
 	if !ellipsis || len(args) == 0 {
 		return args
 	}
 
-	expanded := a.expandSpread(args[len(args)-1], bodies, before, map[string]bool{})
-	flat := make([]ast.Expr, 0, len(args)-1+len(expanded))
+	expanded := a.expandSpread(args[len(args)-1], frames, before, seen, kind)
+	if !expanded.resolved {
+		a.reportUnauditable(args[len(args)-1])
+	}
+
+	flat := make([]ast.Expr, 0, len(args)-1+len(expanded.exprs))
 	flat = append(flat, args[:len(args)-1]...)
-	flat = append(flat, expanded...)
+	flat = append(flat, expanded.exprs...)
 	return flat
 }
 
-func (a *urlAudit) consumeAttr(expr ast.Expr, bodies []*ast.BlockStmt, before token.Pos) bool {
+func (a *urlAudit) consumeAttr(expr ast.Expr, frames []*funcFrame, before token.Pos, seen map[string]bool) bool {
 	switch e := expr.(type) {
 	case *ast.ParenExpr:
-		return a.consumeAttr(e.X, bodies, before)
+		return a.consumeAttr(e.X, frames, before, seen)
 	case *ast.CallExpr:
-		return a.consumeAttrCall(e, bodies, before)
+		return a.consumeAttrCall(e, frames, before, seen)
 	case *ast.CompositeLit:
 		return a.consumeAttrLit(e)
 	default:
@@ -334,7 +390,7 @@ func (a *urlAudit) consumeAttr(expr ast.Expr, bodies []*ast.BlockStmt, before to
 	}
 }
 
-func (a *urlAudit) consumeAttrCall(call *ast.CallExpr, bodies []*ast.BlockStmt, before token.Pos) bool {
+func (a *urlAudit) consumeAttrCall(call *ast.CallExpr, frames []*funcFrame, before token.Pos, seen map[string]bool) bool {
 	sel, ok := call.Fun.(*ast.SelectorExpr)
 	if !ok || !a.isSlogPkg(sel.X) {
 		return false
@@ -349,7 +405,7 @@ func (a *urlAudit) consumeAttrCall(call *ast.CallExpr, bodies []*ast.BlockStmt, 
 		return true
 	case "Group":
 		if len(call.Args) > 1 {
-			a.auditMixed(call.Args[1:], call.Ellipsis.IsValid(), bodies, before)
+			a.auditMixed(call.Args[1:], call.Ellipsis.IsValid(), frames, before, seen)
 		}
 
 		return true
@@ -412,37 +468,220 @@ func (a *urlAudit) auditKeyValue(keyExpr, valExpr ast.Expr) {
 	a.violations = append(a.violations, fmt.Sprintf("%s:%d: log attribute %q must wrap its value in logging.RedactURL(...)", a.rel, pos.Line, key))
 }
 
-func (a *urlAudit) expandSpread(expr ast.Expr, bodies []*ast.BlockStmt, before token.Pos, seen map[string]bool) []ast.Expr {
+func (a *urlAudit) reportUnauditable(expr ast.Expr) {
+	pos := a.fset.Position(expr.Pos())
+	a.violations = append(a.violations, fmt.Sprintf("%s:%d: spread log arguments are not statically auditable; URL values must be wrapped in logging.RedactURL(...)", a.rel, pos.Line))
+}
+
+func (a *urlAudit) expandSpread(expr ast.Expr, frames []*funcFrame, before token.Pos, seen map[string]bool, kind slogArgKind) sliceElems {
 	if paren, ok := expr.(*ast.ParenExpr); ok {
-		return a.expandSpread(paren.X, bodies, before, seen)
+		return a.expandSpread(paren.X, frames, before, seen, kind)
 	}
 
 	if lit, ok := expr.(*ast.CompositeLit); ok {
-		return compositeElems(lit)
+		return sliceElems{exprs: compositeElems(lit), resolved: true, matched: true}
+	}
+
+	if call, ok := expr.(*ast.CallExpr); ok {
+		if part := a.elemsFromAppend(call, "", frames, before, seen, kind); part.matched {
+			return part
+		}
+
+		return sliceElems{matched: true}
 	}
 
 	id, ok := expr.(*ast.Ident)
-	if !ok || seen[id.Name] {
-		return nil
+	if !ok {
+		return sliceElems{}
+	}
+
+	if seen[id.Name] {
+		return sliceElems{resolved: true, matched: true}
 	}
 
 	seen[id.Name] = true
 	defer delete(seen, id.Name)
 
-	var out []ast.Expr
-	for _, body := range bodies {
-		out = append(out, a.collectSliceElems(body, id.Name, bodies, before, seen)...)
+	for i := len(frames) - 1; i >= 0; i-- {
+		collected := a.collectSliceElems(frames[i].body, id.Name, frames, before, seen, kind)
+		if collected.matched {
+			return collected
+		}
+
+		index, variadic, isParam := paramInfo(frames[i].funcType(), id.Name)
+		if !isParam {
+			continue
+		}
+
+		return a.expandParam(frames[i], id.Name, index, variadic, seen, kind)
 	}
 
-	return out
+	return sliceElems{}
 }
 
-func (a *urlAudit) collectSliceElems(body *ast.BlockStmt, name string, bodies []*ast.BlockStmt, before token.Pos, seen map[string]bool) []ast.Expr {
-	if body == nil {
-		return nil
+func (frame *funcFrame) funcType() *ast.FuncType {
+	if frame.decl != nil {
+		return frame.decl.Type
 	}
 
-	var out []ast.Expr
+	if frame.lit != nil {
+		return frame.lit.Type
+	}
+
+	return nil
+}
+
+func paramInfo(typ *ast.FuncType, name string) (int, bool, bool) {
+	if typ == nil || typ.Params == nil {
+		return 0, false, false
+	}
+
+	index := 0
+	for _, field := range typ.Params.List {
+		names := field.Names
+		if len(names) == 0 {
+			names = []*ast.Ident{{Name: ""}}
+		}
+
+		_, variadic := field.Type.(*ast.Ellipsis)
+		for _, id := range names {
+			if id.Name == name {
+				return index, variadic, true
+			}
+
+			index++
+		}
+	}
+
+	return 0, false, false
+}
+
+func (a *urlAudit) expandParam(frame *funcFrame, name string, index int, variadic bool, seen map[string]bool, kind slogArgKind) sliceElems {
+	if frame.decl == nil || frame.decl.Name == nil {
+		return sliceElems{}
+	}
+
+	cycle := "param:" + frame.decl.Name.Name + ":" + name
+	if seen[cycle] {
+		return sliceElems{resolved: true, matched: true}
+	}
+
+	seen[cycle] = true
+	defer delete(seen, cycle)
+
+	found := false
+	a.forEachCall(func(call *ast.CallExpr, caller []*funcFrame) {
+		if !a.callMatches(call, frame.decl) {
+			return
+		}
+
+		found = true
+		a.auditCallerArgs(call, caller, index, variadic, seen, kind)
+	})
+	if !found {
+		return sliceElems{}
+	}
+
+	return sliceElems{resolved: true, matched: true}
+}
+
+func (a *urlAudit) forEachCall(fn func(*ast.CallExpr, []*funcFrame)) {
+	var walk func(node ast.Node, frames []*funcFrame)
+	walk = func(node ast.Node, frames []*funcFrame) {
+		if node == nil {
+			return
+		}
+
+		ast.Inspect(node, func(n ast.Node) bool {
+			if n == nil {
+				return false
+			}
+
+			switch f := n.(type) {
+			case *ast.FuncDecl:
+				if f.Body == nil {
+					return false
+				}
+
+				walk(f.Body, appendFrame(frames, &funcFrame{decl: f, body: f.Body}))
+				return false
+			case *ast.FuncLit:
+				if f.Body == nil {
+					return false
+				}
+
+				walk(f.Body, appendFrame(frames, &funcFrame{lit: f, body: f.Body}))
+				return false
+			case *ast.CallExpr:
+				fn(f, frames)
+				return true
+			default:
+				return true
+			}
+		})
+	}
+	walk(a.file, nil)
+}
+
+func (a *urlAudit) callMatches(call *ast.CallExpr, decl *ast.FuncDecl) bool {
+	if decl == nil || decl.Name == nil {
+		return false
+	}
+
+	switch fun := call.Fun.(type) {
+	case *ast.Ident:
+		return decl.Recv == nil && fun.Name == decl.Name.Name
+	case *ast.SelectorExpr:
+		if fun.Sel.Name != decl.Name.Name || a.isSlogPkg(fun.X) {
+			return false
+		}
+
+		if decl.Recv == nil {
+			_, ok := fun.X.(*ast.Ident)
+			return ok
+		}
+
+		return true
+	default:
+		return false
+	}
+}
+
+func (a *urlAudit) auditCallerArgs(call *ast.CallExpr, frames []*funcFrame, index int, variadic bool, seen map[string]bool, kind slogArgKind) {
+	if index > len(call.Args) {
+		return
+	}
+
+	if !variadic {
+		if index >= len(call.Args) {
+			return
+		}
+
+		if kind == slogArgsAttrs {
+			a.auditAttrList([]ast.Expr{call.Args[index]}, true, frames, call.Pos(), seen)
+			return
+		}
+
+		a.auditMixed([]ast.Expr{call.Args[index]}, true, frames, call.Pos(), seen)
+		return
+	}
+
+	args := call.Args[index:]
+	ellipsis := call.Ellipsis.IsValid() && len(args) > 0
+	if kind == slogArgsAttrs {
+		a.auditAttrList(args, ellipsis, frames, call.Pos(), seen)
+		return
+	}
+
+	a.auditMixed(args, ellipsis, frames, call.Pos(), seen)
+}
+
+func (a *urlAudit) collectSliceElems(body *ast.BlockStmt, name string, frames []*funcFrame, before token.Pos, seen map[string]bool, kind slogArgKind) sliceElems {
+	if body == nil {
+		return sliceElems{}
+	}
+
+	collected := sliceElems{resolved: true}
 	ast.Inspect(body, func(n ast.Node) bool {
 		if n == nil {
 			return false
@@ -456,39 +695,52 @@ func (a *urlAudit) collectSliceElems(body *ast.BlockStmt, name string, bodies []
 			return false
 		}
 
+		var part sliceElems
 		switch node := n.(type) {
 		case *ast.AssignStmt:
-			out = append(out, a.elemsFromAssign(node, name, bodies, before, seen)...)
+			part = a.elemsFromAssign(node, name, frames, before, seen, kind)
 		case *ast.DeclStmt:
-			out = append(out, a.elemsFromDecl(node, name, bodies, before, seen)...)
+			part = a.elemsFromDecl(node, name, frames, before, seen, kind)
+		default:
+			return true
+		}
+
+		if !part.matched {
+			return true
+		}
+
+		collected.matched = true
+		collected.exprs = append(collected.exprs, part.exprs...)
+		if !part.resolved {
+			collected.resolved = false
 		}
 
 		return true
 	})
 
-	return out
+	return collected
 }
 
-func (a *urlAudit) elemsFromAssign(assign *ast.AssignStmt, name string, bodies []*ast.BlockStmt, before token.Pos, seen map[string]bool) []ast.Expr {
+func (a *urlAudit) elemsFromAssign(assign *ast.AssignStmt, name string, frames []*funcFrame, before token.Pos, seen map[string]bool, kind slogArgKind) sliceElems {
 	if len(assign.Lhs) != 1 || len(assign.Rhs) != 1 {
-		return nil
+		return sliceElems{}
 	}
 
 	id, ok := assign.Lhs[0].(*ast.Ident)
 	if !ok || id.Name != name {
-		return nil
+		return sliceElems{}
 	}
 
-	return a.elemsFromValue(assign.Rhs[0], name, bodies, before, seen)
+	return a.elemsFromValue(assign.Rhs[0], name, frames, before, seen, kind)
 }
 
-func (a *urlAudit) elemsFromDecl(stmt *ast.DeclStmt, name string, bodies []*ast.BlockStmt, before token.Pos, seen map[string]bool) []ast.Expr {
+func (a *urlAudit) elemsFromDecl(stmt *ast.DeclStmt, name string, frames []*funcFrame, before token.Pos, seen map[string]bool, kind slogArgKind) sliceElems {
 	gen, ok := stmt.Decl.(*ast.GenDecl)
 	if !ok || gen.Tok != token.VAR {
-		return nil
+		return sliceElems{}
 	}
 
-	var out []ast.Expr
+	collected := sliceElems{resolved: true}
 	for _, spec := range gen.Specs {
 		vs, ok := spec.(*ast.ValueSpec)
 		if !ok {
@@ -500,37 +752,75 @@ func (a *urlAudit) elemsFromDecl(stmt *ast.DeclStmt, name string, bodies []*ast.
 				continue
 			}
 
-			out = append(out, a.elemsFromValue(vs.Values[i], name, bodies, before, seen)...)
+			part := a.elemsFromValue(vs.Values[i], name, frames, before, seen, kind)
+			collected.matched = true
+			collected.exprs = append(collected.exprs, part.exprs...)
+			if !part.resolved {
+				collected.resolved = false
+			}
 		}
 	}
 
-	return out
+	return collected
 }
 
-func (a *urlAudit) elemsFromValue(expr ast.Expr, name string, bodies []*ast.BlockStmt, before token.Pos, seen map[string]bool) []ast.Expr {
+func (a *urlAudit) elemsFromValue(expr ast.Expr, name string, frames []*funcFrame, before token.Pos, seen map[string]bool, kind slogArgKind) sliceElems {
 	switch e := expr.(type) {
 	case *ast.ParenExpr:
-		return a.elemsFromValue(e.X, name, bodies, before, seen)
+		return a.elemsFromValue(e.X, name, frames, before, seen, kind)
 	case *ast.CompositeLit:
-		return compositeElems(e)
+		return sliceElems{exprs: compositeElems(e), resolved: true, matched: true}
 	case *ast.CallExpr:
-		fun, ok := e.Fun.(*ast.Ident)
-		if !ok || fun.Name != "append" || len(e.Args) == 0 {
-			return nil
+		if part := a.elemsFromAppend(e, name, frames, before, seen, kind); part.matched {
+			return part
 		}
 
-		recv, ok := e.Args[0].(*ast.Ident)
-		if !ok || recv.Name != name {
-			return nil
-		}
-
-		if e.Ellipsis.IsValid() {
-			return a.expandSpread(e.Args[len(e.Args)-1], bodies, before, seen)
-		}
-
-		return e.Args[1:]
+		return sliceElems{matched: true}
 	default:
-		return nil
+		return sliceElems{matched: true}
+	}
+}
+
+func (a *urlAudit) elemsFromAppend(call *ast.CallExpr, name string, frames []*funcFrame, before token.Pos, seen map[string]bool, kind slogArgKind) sliceElems {
+	fun, ok := call.Fun.(*ast.Ident)
+	if !ok || fun.Name != "append" || len(call.Args) == 0 {
+		return sliceElems{}
+	}
+
+	collected := sliceElems{resolved: true, matched: true}
+	baseName, baseIsIdent := identName(call.Args[0])
+	if !baseIsIdent || baseName != name {
+		base := a.expandSpread(call.Args[0], frames, before, seen, kind)
+		collected.exprs = append(collected.exprs, base.exprs...)
+		if !base.resolved {
+			collected.resolved = false
+		}
+	}
+
+	rest := call.Args[1:]
+	if call.Ellipsis.IsValid() && len(rest) > 0 {
+		collected.exprs = append(collected.exprs, rest[:len(rest)-1]...)
+		spread := a.expandSpread(rest[len(rest)-1], frames, before, seen, kind)
+		collected.exprs = append(collected.exprs, spread.exprs...)
+		if !spread.resolved {
+			collected.resolved = false
+		}
+
+		return collected
+	}
+
+	collected.exprs = append(collected.exprs, rest...)
+	return collected
+}
+
+func identName(expr ast.Expr) (string, bool) {
+	switch e := expr.(type) {
+	case *ast.Ident:
+		return e.Name, true
+	case *ast.ParenExpr:
+		return identName(e.X)
+	default:
+		return "", false
 	}
 }
 
@@ -660,5 +950,62 @@ func mixed(raw string, n int, ok bool) {
 	logging.Logger.With("host_url", logging.RedactURL(raw))
 	safe := []any{slog.Bool("ok", ok), "download_url", logging.RedactURL(raw)}
 	slog.Info("safe spread", safe...)
+}
+`
+
+const appendAndDefaultLoggerSource = `package sample
+
+import (
+	"log/slog"
+
+	"videofetch/internal/logging"
+)
+
+func copied(raw string, n int) {
+	base := []any{"event", "keep"}
+	attrs := append(base, "copied_url", raw)
+	slog.Info("copied", attrs...)
+
+	s := []any{slog.Int("n", n)}
+	rest := []any{"tail", "x"}
+	out := append(s, "feed_url", raw, rest...)
+	slog.Info("feed", out...)
+
+	slog.Info("inline", append(base, "inline_url", raw)...)
+
+	safeFields := []any{"event", "ok"}
+	safeFields = append(safeFields, "stream_url", logging.RedactURL(raw))
+	slog.Info("safe append", safeFields...)
+}
+
+func emit(extra ...any) {
+	fields := []any{"event", "param"}
+	fields = append(fields, extra...)
+	slog.Info("param", fields...)
+}
+
+func logDirect(attrs ...any) {
+	slog.Info("direct", attrs...)
+}
+
+func callers(raw string, n int, ok bool) {
+	emit(slog.Bool("ok", ok), "asset_url", raw)
+	emit("portal_url", logging.RedactURL(raw))
+	logDirect("direct_url", raw)
+	slog.Info("hidden", hidden(raw)...)
+
+	slog.Default().Info("default",
+		slog.Int("n", n),
+		"default_url", raw,
+	)
+	slog.New(nil).Error("handler", "handler_url", raw)
+	slog.Default().With(slog.Int("n", n), "chained_url", raw).Info("after default")
+	slog.New(nil).WithGroup("req").Log(nil, slog.LevelInfo, "grouped", "callback_url", raw)
+	slog.New(nil).With("built_url", logging.RedactURL(raw)).Info("safe new")
+	slog.Default().Info("safe default", "public_url", logging.RedactURL(raw))
+}
+
+func hidden(raw string) []any {
+	return []any{"url", raw}
 }
 `
