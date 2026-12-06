@@ -82,6 +82,7 @@ func TestAuditCatchesSelfAppendedParametersAndSameNameCallerSpreads(t *testing.T
 		"inner_url",
 		"spread_url",
 		"branch_url",
+		"outer_url",
 		"relay_url",
 	}, 0)
 }
@@ -571,69 +572,206 @@ func (a *urlAudit) paramStillInitial(frame *funcFrame, name string, before token
 		return false
 	}
 
-	live := true
-	open := make([]bool, 0)
-	ast.Inspect(frame.body, func(n ast.Node) bool {
-		if n == nil {
-			if len(open) > 0 {
-				open = open[:len(open)-1]
-			}
+	return !replacementDominates(frame.body, name, before)
+}
 
-			return false
-		}
-
-		if !live {
-			return false
-		}
-
-		if _, ok := n.(*ast.FuncLit); ok {
-			return false
-		}
-
-		if n != frame.body && n.Pos() >= before {
-			return false
-		}
-
-		open = append(open, isConditionalNode(n))
-		if conditionalDepth(open) > 0 {
+func replacementDominates(stmt ast.Stmt, name string, before token.Pos) bool {
+	switch node := stmt.(type) {
+	case *ast.BlockStmt:
+		return blockReplacementDominates(node, name, before)
+	case *ast.IfStmt:
+		if node.Init != nil && statementReplaces(node.Init, name, true) {
 			return true
 		}
 
-		assign, ok := n.(*ast.AssignStmt)
-		if !ok || len(assign.Lhs) != 1 || len(assign.Rhs) != 1 {
-			return true
+		if node.Body != nil && containsPos(node.Body, before) {
+			return replacementDominates(node.Body, name, before)
 		}
 
-		id, ok := assign.Lhs[0].(*ast.Ident)
-		if !ok || id.Name != name || readsName(assign.Rhs[0], name) {
-			return true
+		if node.Else != nil && containsPos(node.Else, before) {
+			return replacementDominates(node.Else, name, before)
 		}
 
-		live = false
 		return false
-	})
-
-	return live
-}
-
-func conditionalDepth(open []bool) int {
-	depth := 0
-	for _, conditional := range open {
-		if conditional {
-			depth++
+	case *ast.ForStmt:
+		if node.Init != nil && statementReplaces(node.Init, name, true) {
+			return true
 		}
-	}
 
-	return depth
-}
+		if node.Body != nil && containsPos(node.Body, before) {
+			return replacementDominates(node.Body, name, before)
+		}
 
-func isConditionalNode(n ast.Node) bool {
-	switch n.(type) {
-	case *ast.IfStmt, *ast.ForStmt, *ast.RangeStmt, *ast.SwitchStmt, *ast.TypeSwitchStmt, *ast.SelectStmt:
-		return true
+		return false
+	case *ast.RangeStmt:
+		if node.Body != nil && containsPos(node.Body, before) {
+			return replacementDominates(node.Body, name, before)
+		}
+
+		return false
+	case *ast.SwitchStmt:
+		if node.Init != nil && statementReplaces(node.Init, name, true) {
+			return true
+		}
+
+		if node.Body != nil && containsPos(node.Body, before) {
+			return caseReplacementDominates(node.Body, name, before)
+		}
+
+		return false
+	case *ast.TypeSwitchStmt:
+		if node.Init != nil && statementReplaces(node.Init, name, true) {
+			return true
+		}
+
+		if node.Assign != nil && statementReplaces(node.Assign, name, true) {
+			return true
+		}
+
+		if node.Body != nil && containsPos(node.Body, before) {
+			return caseReplacementDominates(node.Body, name, before)
+		}
+
+		return false
+	case *ast.SelectStmt:
+		if node.Body != nil && containsPos(node.Body, before) {
+			return caseReplacementDominates(node.Body, name, before)
+		}
+
+		return false
+	case *ast.AssignStmt:
+		return assignReplaces(node, name)
+	case *ast.DeclStmt:
+		return declReplaces(node, name)
 	default:
 		return false
 	}
+}
+
+func blockReplacementDominates(block *ast.BlockStmt, name string, before token.Pos) bool {
+	if block == nil {
+		return false
+	}
+
+	for _, stmt := range block.List {
+		if containsPos(stmt, before) {
+			return replacementDominates(stmt, name, before)
+		}
+
+		if stmt.Pos() < before && statementReplaces(stmt, name, true) {
+			return true
+		}
+	}
+
+	return false
+}
+
+func statementReplaces(stmt ast.Stmt, name string, sameBlock bool) bool {
+	switch node := stmt.(type) {
+	case *ast.AssignStmt:
+		if node.Tok == token.DEFINE && !sameBlock {
+			return false
+		}
+
+		return assignReplaces(node, name)
+	case *ast.DeclStmt:
+		if !sameBlock {
+			return false
+		}
+
+		return declReplaces(node, name)
+	case *ast.BlockStmt:
+		for _, inner := range node.List {
+			if statementReplaces(inner, name, false) {
+				return true
+			}
+		}
+
+		return false
+	case *ast.IfStmt:
+		return node.Init != nil && statementReplaces(node.Init, name, false)
+	case *ast.ForStmt:
+		return node.Init != nil && statementReplaces(node.Init, name, false)
+	case *ast.SwitchStmt:
+		return node.Init != nil && statementReplaces(node.Init, name, false)
+	case *ast.TypeSwitchStmt:
+		if node.Init != nil && statementReplaces(node.Init, name, false) {
+			return true
+		}
+
+		return node.Assign != nil && statementReplaces(node.Assign, name, false)
+	default:
+		return false
+	}
+}
+
+func caseReplacementDominates(body *ast.BlockStmt, name string, before token.Pos) bool {
+	if body == nil {
+		return false
+	}
+
+	for _, stmt := range body.List {
+		if !containsPos(stmt, before) {
+			continue
+		}
+
+		var statements []ast.Stmt
+		switch clause := stmt.(type) {
+		case *ast.CaseClause:
+			statements = clause.Body
+		case *ast.CommClause:
+			statements = clause.Body
+		default:
+			return replacementDominates(stmt, name, before)
+		}
+
+		return blockReplacementDominates(&ast.BlockStmt{List: statements}, name, before)
+	}
+
+	return false
+}
+
+func assignReplaces(assign *ast.AssignStmt, name string) bool {
+	if assign == nil || len(assign.Lhs) != 1 || len(assign.Rhs) != 1 {
+		return false
+	}
+
+	id, ok := assign.Lhs[0].(*ast.Ident)
+	if !ok || id.Name != name {
+		return false
+	}
+
+	return !readsName(assign.Rhs[0], name)
+}
+
+func declReplaces(stmt *ast.DeclStmt, name string) bool {
+	gen, ok := stmt.Decl.(*ast.GenDecl)
+	if !ok || gen.Tok != token.VAR {
+		return false
+	}
+
+	for _, spec := range gen.Specs {
+		vs, ok := spec.(*ast.ValueSpec)
+		if !ok {
+			continue
+		}
+
+		for i, id := range vs.Names {
+			if id.Name != name {
+				continue
+			}
+
+			if i >= len(vs.Values) || !readsName(vs.Values[i], name) {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
+func containsPos(node ast.Node, pos token.Pos) bool {
+	return node != nil && node.Pos() <= pos && pos < node.End()
 }
 
 func readsName(expr ast.Expr, name string) bool {
@@ -1179,6 +1317,41 @@ func branched(raw string, extra ...any) {
 	slog.Info("branched", extra...)
 }
 
+func initOverwrite(raw string, extra ...any) {
+	if extra = []any{"event", "fresh"}; raw == "" {
+		slog.Info("init", extra...)
+	}
+}
+
+func sameBranch(raw string, extra ...any) {
+	if raw == "" {
+		extra = []any{"event", "fresh"}
+		slog.Info("branch", extra...)
+	}
+}
+
+func loopInit(raw string, extra ...any) {
+	for extra = []any{"event", "fresh"}; false; {
+		slog.Info("loop", extra...)
+	}
+}
+
+func switched(raw string, extra ...any) {
+	switch extra = []any{"event", "fresh"}; raw {
+	case "x":
+		slog.Info("switch", extra...)
+	}
+}
+
+func shadow(raw string, extra ...any) {
+	if raw == "" {
+		extra := []any{"event", "inner"}
+		slog.Info("inner", extra...)
+	}
+
+	slog.Info("outer", extra...)
+}
+
 func relay(attrs ...any) {
 	slog.Info("relay", attrs...)
 }
@@ -1190,6 +1363,11 @@ func callers(raw string) {
 	nested(raw, "inner_url", raw)
 	spreadInto(raw, "spread_url", raw)
 	branched(raw, "branch_url", raw)
+	initOverwrite(raw, "url", raw)
+	sameBranch(raw, "url", raw)
+	loopInit(raw, "url", raw)
+	switched(raw, "url", raw)
+	shadow(raw, "outer_url", raw)
 
 	attrs := []any{"relay_url", raw}
 	relay(attrs...)
