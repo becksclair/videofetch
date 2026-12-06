@@ -1,7 +1,6 @@
 package logging
 
 import (
-	"context"
 	"log/slog"
 	"net/url"
 	"os"
@@ -14,20 +13,32 @@ var (
 	Logger *slog.Logger
 )
 
+func isURLAttrKey(key string) bool {
+	lower := strings.ToLower(strings.TrimSpace(key))
+	return lower == "url" || strings.HasSuffix(lower, "_url")
+}
+
+func redactLogAttr(_ []string, a slog.Attr) slog.Attr {
+	if a.Key == slog.TimeKey {
+		if t, ok := a.Value.Any().(time.Time); ok {
+			a.Value = slog.StringValue(t.Format(time.RFC3339))
+		}
+
+		return a
+	}
+
+	if isURLAttrKey(a.Key) && a.Value.Kind() == slog.KindString {
+		a.Value = slog.StringValue(RedactURL(a.Value.String()))
+	}
+
+	return a
+}
+
 // Init initializes the global structured logger
 func Init(level slog.Level) {
 	opts := &slog.HandlerOptions{
-		Level: level,
-		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
-			// Format time as ISO8601
-			if a.Key == slog.TimeKey {
-				if t, ok := a.Value.Any().(time.Time); ok {
-					a.Value = slog.StringValue(t.Format(time.RFC3339))
-				}
-			}
-
-			return a
-		},
+		Level:       level,
+		ReplaceAttr: redactLogAttr,
 	}
 
 	handler := slog.NewJSONHandler(os.Stdout, opts)
@@ -50,8 +61,6 @@ func ParseLevel(level string) slog.Level {
 		return slog.LevelInfo
 	}
 }
-
-// Helper functions for common logging patterns
 
 // RedactURL removes secrets from URL logs while retaining debugging value.
 // It strips userinfo and masks query parameter values.
@@ -80,19 +89,6 @@ func RedactURL(rawURL string) string {
 	return parsed.String()
 }
 
-// LogDownloadStart logs the start of a download
-func LogDownloadStart(downloadID, dbID string, url string) {
-	if Logger == nil {
-		return
-	}
-
-	Logger.Info("download started",
-		"event", "download_start",
-		"download_id", downloadID,
-		"db_id", dbID,
-		"url", RedactURL(url))
-}
-
 // LogDownloadProgress logs download progress updates
 func LogDownloadProgress(downloadID, dbID string, progress float64, url string) {
 	if Logger == nil {
@@ -118,19 +114,6 @@ func LogDownloadComplete(downloadID, dbID, filename string) {
 		"download_id", downloadID,
 		"db_id", dbID,
 		"filename", filename)
-}
-
-// LogDownloadError logs download failures
-func LogDownloadError(downloadID, dbID, msg string, err error) {
-	if Logger == nil {
-		return
-	}
-
-	Logger.Error(msg,
-		"event", "download_error",
-		"download_id", downloadID,
-		"db_id", dbID,
-		"error", err)
 }
 
 // LogDownloadStateChange logs download state transitions
@@ -194,7 +177,7 @@ func LogDBUpdate(operation string, id int64, fields map[string]any) {
 		"id", id,
 	}
 	for k, v := range fields {
-		if strings.EqualFold(k, "url") {
+		if isURLAttrKey(k) {
 			if urlValue, ok := v.(string); ok {
 				v = RedactURL(urlValue)
 			}
@@ -323,13 +306,4 @@ func LogProgressScanError(id string, err error) {
 		"event", "progress_scan_error",
 		"download_id", id,
 		"error", err)
-}
-
-// With returns a logger with additional context
-func With(ctx context.Context, attrs ...any) *slog.Logger {
-	if Logger == nil {
-		return slog.Default()
-	}
-
-	return Logger.With(attrs...)
 }

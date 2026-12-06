@@ -120,3 +120,38 @@ func TestLogHTTPRequest_IncludesStatusAndBytes(t *testing.T) {
 		t.Fatalf("expected response_bytes 19, got %d", got)
 	}
 }
+
+func TestRedactURL_Idempotent(t *testing.T) {
+	raw := "https://user:pass@example.com/watch?v=123&token=secret"
+	once := RedactURL(raw)
+	twice := RedactURL(once)
+	if once != twice {
+		t.Fatalf("expected RedactURL to be idempotent, got once=%q twice=%q", once, twice)
+	}
+}
+
+func TestRedactLogAttr_RedactsURLKeysAutomatically(t *testing.T) {
+	var buf bytes.Buffer
+	l := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{
+		Level:       slog.LevelDebug,
+		ReplaceAttr: redactLogAttr,
+	}))
+
+	l.Info("unredacted caller test",
+		"url", "https://user:pass@example.com/watch?token=secret",
+		"target_url", "https://alice:pw@cdn.example.com/file?sig=xyz",
+		"title", "Video title",
+	)
+
+	entry := decodeLogLine(t, &buf)
+	for _, key := range []string{"url", "target_url"} {
+		val, _ := entry[key].(string)
+		if strings.Contains(val, "secret") || strings.Contains(val, "pass") || strings.Contains(val, "xyz") || strings.Contains(val, "pw") {
+			t.Fatalf("expected %s to be redacted by handler, got %q", key, val)
+		}
+	}
+
+	if got, _ := entry["title"].(string); got != "Video title" {
+		t.Fatalf("expected non-URL attr preserved, got %q", got)
+	}
+}
