@@ -40,37 +40,30 @@ templ Dashboard(items []*download.Item) {
 
                     document.body.addEventListener('htmx:sendError', function(evt) {
                         errorCount++;
-                        console.log(`HTMX request failed (${errorCount}/${maxErrors}):`, evt.detail);
 
                         if (errorCount >= maxErrors && !isServerDown) {
                             isServerDown = true;
-                            // Stop polling and show error message
                             const queueDiv = document.getElementById('queue');
                             if (queueDiv) {
                                 queueDiv.removeAttribute('hx-trigger');
                                 queueDiv.innerHTML = '<div class="text-red-600 text-center p-4">⚠️ Lost connection to server. Please refresh the page when server is back online.</div>';
                             }
-                            console.log('Server appears to be down. Stopped polling.');
                         } else if (errorCount > 0 && !isServerDown) {
-                            // Implement exponential backoff
                             currentInterval = Math.min(currentInterval * 2, maxInterval);
                             updatePollingInterval(currentInterval);
-                            console.log(`Increased polling interval to ${currentInterval}s due to errors`);
                         }
                     });
 
                     document.body.addEventListener('htmx:afterRequest', function(evt) {
-                        // Reset error count and interval on successful request
                         if (evt.detail.successful) {
                             if (errorCount > 0) {
                                 errorCount = 0;
                                 currentInterval = originalInterval;
                                 updatePollingInterval(currentInterval);
-                                console.log('Connection restored, reset polling to normal interval');
                             }
                             if (isServerDown) {
                                 isServerDown = false;
-                                location.reload(); // Reload to restore normal functionality
+                                location.reload();
                             }
                         }
                     });
