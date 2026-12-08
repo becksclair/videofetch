@@ -31,10 +31,30 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Set up Go
+        id: go
         uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-          cache-dependency-path: go.sum
+          cache: false
+
+      - name: Locate Go caches
+        id: go-cache
+        run: |
+          go_build_cache=$(go env GOCACHE)
+          go_module_cache=$(go env GOMODCACHE)
+          printf 'build=%s\nmodules=%s\nimage=%s\n' "$go_build_cache" "$go_module_cache" "$ImageOS" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Go builds and Staticcheck results
+        uses: actions/cache@v5
+        env:
+          CACHE_PREFIX: go-${{ steps.go-cache.outputs.image }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.mod', 'go.sum', '.github/workflows/ci.yml') }}-
+        with:
+          path: |
+            ${{ steps.go-cache.outputs.build }}
+            ${{ steps.go-cache.outputs.modules }}
+            ~/.cache/staticcheck
+          key: ${{ env.CACHE_PREFIX }}${{ hashFiles('cmd/**', 'internal/**', 'tools/**') }}
+          restore-keys: ${{ env.CACHE_PREFIX }}
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
