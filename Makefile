@@ -10,7 +10,7 @@ OUTPUT_DIR ?= $(HOME)/Videos/videofetch
 INSTALL_DIR ?= $(HOME)/.local/bin
 SERVICE_DIR ?= $(HOME)/.config/systemd/user
 
-.PHONY: setup fmt verify build test integration run generate tools install uninstall
+.PHONY: setup fmt verify verify-go verify-frontend build test integration run generate tools install uninstall
 
 setup:
 	bun install --frozen-lockfile
@@ -22,7 +22,9 @@ fmt:
 	gofmt -w $(GO_FORMAT_PATHS)
 	cd webext && bun run fmt
 
-verify:
+verify: verify-go verify-frontend
+
+verify-go:
 	@unformatted="$$(gofmt -l $(GO_FORMAT_PATHS))" || exit 1; \
 	if [ -n "$$unformatted" ]; then \
 		echo "Go files need gofmt:" >&2; \
@@ -31,9 +33,15 @@ verify:
 	fi
 	go run ./tools/spacing -check $(GO_FORMAT_PATHS)
 	go vet ./...
-	go run honnef.co/go/tools/cmd/staticcheck@v0.6.1 ./...
+	@if [ "$$(staticcheck -version 2>/dev/null)" = 'staticcheck 2025.1.1 (0.6.1)' ]; then \
+		staticcheck ./...; \
+	else \
+		go run honnef.co/go/tools/cmd/staticcheck@v0.6.1 ./...; \
+	fi
 	go build ./...
 	go test $(GO_PACKAGES) -race
+
+verify-frontend:
 	bun run build-css
 	cd webext && bun run verify
 

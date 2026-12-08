@@ -103,6 +103,8 @@ type Manager struct {
 
 	workerDownload func(ctx context.Context, id, url string) error
 
+	pendingMetadataRetryDelay time.Duration
+
 	activeMu    sync.Mutex
 	activeByID  map[string]*activeDownload
 	activeByDB  map[int64]*activeDownload
@@ -169,6 +171,8 @@ func NewManager(outputDir string, workers, queueCap int) *Manager {
 		artifacts:           make(map[string]map[string]struct{}, queueCap),
 		artifactPersistByID: make(map[string]*sync.Mutex, queueCap),
 		progressPersistByID: make(map[string]progressPersistState, queueCap),
+
+		pendingMetadataRetryDelay: pendingMetadataRetryDelay,
 	}
 	m.runCtx, m.runCancel = context.WithCancel(context.Background())
 
@@ -1023,7 +1027,7 @@ func shouldRetryMetadataFetch(err error) bool {
 	return errors.As(err, &exitErr)
 }
 
-func fetchMediaInfoWithRetry(ctx context.Context, url string, dbID int64) (MediaInfo, error) {
+func (m *Manager) fetchMediaInfoWithRetry(ctx context.Context, url string, dbID int64) (MediaInfo, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -1054,7 +1058,7 @@ func fetchMediaInfoWithRetry(ctx context.Context, url string, dbID int64) (Media
 			"max_attempts", pendingMetadataMaxAttempts,
 			"error", err)
 
-		timer := time.NewTimer(pendingMetadataRetryDelay)
+		timer := time.NewTimer(m.pendingMetadataRetryDelay)
 		select {
 		case <-ctx.Done():
 			timer.Stop()
@@ -1092,7 +1096,7 @@ func (m *Manager) ProcessPendingDownload(ctx context.Context, dbID int64, url st
 	downloadURL := url
 
 	// Fetch media info with bounded retries for transient extractor/network failures.
-	mediaInfo, err := fetchMediaInfoWithRetry(ctx, url, dbID)
+	mediaInfo, err := m.fetchMediaInfoWithRetry(ctx, url, dbID)
 	if err != nil {
 		resolvedURL, resolvedInfo, resolveErr := resolveDownloadTarget(ctx, url)
 		if resolveErr != nil {
