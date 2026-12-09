@@ -207,6 +207,7 @@ func TestProcessPendingDownload_ClaimConflictSkipsWork(t *testing.T) {
 func TestProcessPendingDownload_UsesBoundedMetadataTimeout(t *testing.T) {
 	m := NewManager(t.TempDir(), 1, 4)
 	defer m.Shutdown()
+	m.pendingMetadataRetryDelay = time.Millisecond
 
 	st := &claimOnlyStore{claimResult: true}
 	calls := 0
@@ -241,6 +242,7 @@ func TestProcessPendingDownload_UsesBoundedMetadataTimeout(t *testing.T) {
 func TestProcessPendingDownload_MetadataRetryEventuallySucceeds(t *testing.T) {
 	m := NewManager(t.TempDir(), 1, 4)
 	defer m.Shutdown()
+	m.pendingMetadataRetryDelay = time.Millisecond
 	m.workerDownload = func(ctx context.Context, id, url string) error {
 		return nil
 	}
@@ -284,6 +286,7 @@ func TestProcessPendingDownload_MetadataRetryEventuallySucceeds(t *testing.T) {
 func TestProcessPendingDownload_UsesResolverAfterMetadataFailure(t *testing.T) {
 	m := NewManager(t.TempDir(), 1, 4)
 	defer m.Shutdown()
+	m.pendingMetadataRetryDelay = time.Millisecond
 
 	downloadURLCh := make(chan string, 1)
 	m.workerDownload = func(ctx context.Context, id, url string) error {
