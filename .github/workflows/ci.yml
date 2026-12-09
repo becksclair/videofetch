@@ -41,7 +41,9 @@ jobs:
         id: go-cache
         run: |
           go_build_cache=$(go env GOCACHE)
-          go_module_cache=$(go env GOMODCACHE)
+          # Avoid restoring over read-only modules preinstalled on the runner.
+          go_module_cache="$RUNNER_TEMP/go-mod"
+          printf 'GOMODCACHE=%s\n' "$go_module_cache" >> "$GITHUB_ENV"
           printf 'build=%s\nmodules=%s\nimage=%s\n' "$go_build_cache" "$go_module_cache" "$ImageOS" >> "$GITHUB_OUTPUT"
 
       - name: Cache Go builds and Staticcheck results
